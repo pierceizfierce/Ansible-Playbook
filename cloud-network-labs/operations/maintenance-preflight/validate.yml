@@ -1,0 +1,42 @@
+---
+# Check documented change prerequisites; local mock evidence only.
+- name: Check documented change prerequisites
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  tasks:
+    - name: Require evidence object
+      ansible.builtin.assert:
+        that:
+          - evidence is defined
+          - evidence is mapping
+        fail_msg: Evidence must be a mapping.
+        quiet: true
+    # Reject missing or malformed evidence before comparison.
+    - name: Validate approval_present
+      ansible.builtin.assert:
+        that:
+          - "'approval_present' in evidence"
+          - "evidence['approval_present'] is boolean"
+          - "evidence['approval_present'] == true"
+        quiet: true
+        fail_msg: approval_present is missing, invalid or outside the lab threshold.
+    # Reject missing or malformed evidence before comparison.
+    - name: Validate monitoring_healthy
+      ansible.builtin.assert:
+        that:
+          - "'monitoring_healthy' in evidence"
+          - "evidence['monitoring_healthy'] is boolean"
+          - "evidence['monitoring_healthy'] == true"
+        quiet: true
+        fail_msg: monitoring_healthy is missing, invalid or outside the lab threshold.
+    # Reject missing or malformed evidence before comparison.
+    - name: Validate rollback_ready
+      ansible.builtin.assert:
+        that:
+          - "'rollback_ready' in evidence"
+          - "evidence['rollback_ready'] is boolean"
+          - "evidence['rollback_ready'] == true"
+        quiet: true
+        fail_msg: rollback_ready is missing, invalid or outside the lab threshold.

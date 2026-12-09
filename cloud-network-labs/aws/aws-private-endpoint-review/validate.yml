@@ -1,0 +1,42 @@
+---
+# Assess VPC endpoint policy and private DNS evidence; local mock evidence only.
+- name: Assess VPC endpoint policy and private DNS evidence
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  tasks:
+    - name: Require evidence object
+      ansible.builtin.assert:
+        that:
+          - evidence is defined
+          - evidence is mapping
+        fail_msg: Evidence must be a mapping.
+        quiet: true
+    # Reject missing or malformed evidence before comparison.
+    - name: Validate public_fallback
+      ansible.builtin.assert:
+        that:
+          - "'public_fallback' in evidence"
+          - "evidence['public_fallback'] is boolean"
+          - "evidence['public_fallback'] == false"
+        quiet: true
+        fail_msg: public_fallback is missing, invalid or outside the lab threshold.
+    # Reject missing or malformed evidence before comparison.
+    - name: Validate policy_reviewed
+      ansible.builtin.assert:
+        that:
+          - "'policy_reviewed' in evidence"
+          - "evidence['policy_reviewed'] is boolean"
+          - "evidence['policy_reviewed'] == true"
+        quiet: true
+        fail_msg: policy_reviewed is missing, invalid or outside the lab threshold.
+    # Reject missing or malformed evidence before comparison.
+    - name: Validate private_dns_enabled
+      ansible.builtin.assert:
+        that:
+          - "'private_dns_enabled' in evidence"
+          - "evidence['private_dns_enabled'] is boolean"
+          - "evidence['private_dns_enabled'] == true"
+        quiet: true
+        fail_msg: private_dns_enabled is missing, invalid or outside the lab threshold.

@@ -1,0 +1,42 @@
+---
+# Detect excessive route advertisements; local mock evidence only.
+- name: Detect excessive route advertisements
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  tasks:
+    - name: Require evidence object
+      ansible.builtin.assert:
+        that:
+          - evidence is defined
+          - evidence is mapping
+        fail_msg: Evidence must be a mapping.
+        quiet: true
+    # Reject missing or malformed evidence before comparison.
+    - name: Validate advertised_prefixes
+      ansible.builtin.assert:
+        that:
+          - "'advertised_prefixes' in evidence"
+          - "evidence['advertised_prefixes'] is number and evidence['advertised_prefixes'] is not boolean and evidence['advertised_prefixes'] >= 0"
+          - "evidence['advertised_prefixes'] <= 100"
+        quiet: true
+        fail_msg: advertised_prefixes is missing, invalid or outside the lab threshold.
+    # Reject missing or malformed evidence before comparison.
+    - name: Validate prefix_limit_enabled
+      ansible.builtin.assert:
+        that:
+          - "'prefix_limit_enabled' in evidence"
+          - "evidence['prefix_limit_enabled'] is boolean"
+          - "evidence['prefix_limit_enabled'] == true"
+        quiet: true
+        fail_msg: prefix_limit_enabled is missing, invalid or outside the lab threshold.
+    # Reject missing or malformed evidence before comparison.
+    - name: Validate unexpected_prefixes
+      ansible.builtin.assert:
+        that:
+          - "'unexpected_prefixes' in evidence"
+          - "evidence['unexpected_prefixes'] is number and evidence['unexpected_prefixes'] is not boolean and evidence['unexpected_prefixes'] >= 0"
+          - "evidence['unexpected_prefixes'] == 0"
+        quiet: true
+        fail_msg: unexpected_prefixes is missing, invalid or outside the lab threshold.

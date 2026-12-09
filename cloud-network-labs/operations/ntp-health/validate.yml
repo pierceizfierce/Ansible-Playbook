@@ -1,0 +1,42 @@
+---
+# Evaluate clock synchronization; local mock evidence only.
+- name: Evaluate clock synchronization
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  tasks:
+    - name: Require evidence object
+      ansible.builtin.assert:
+        that:
+          - evidence is defined
+          - evidence is mapping
+        fail_msg: Evidence must be a mapping.
+        quiet: true
+    # Reject missing or malformed evidence before comparison.
+    - name: Validate offset_ms
+      ansible.builtin.assert:
+        that:
+          - "'offset_ms' in evidence"
+          - "evidence['offset_ms'] is number and evidence['offset_ms'] is not boolean and evidence['offset_ms'] >= 0"
+          - "evidence['offset_ms'] <= 100"
+        quiet: true
+        fail_msg: offset_ms is missing, invalid or outside the lab threshold.
+    # Reject missing or malformed evidence before comparison.
+    - name: Validate synchronized
+      ansible.builtin.assert:
+        that:
+          - "'synchronized' in evidence"
+          - "evidence['synchronized'] is boolean"
+          - "evidence['synchronized'] == true"
+        quiet: true
+        fail_msg: synchronized is missing, invalid or outside the lab threshold.
+    # Reject missing or malformed evidence before comparison.
+    - name: Validate reachable_sources
+      ansible.builtin.assert:
+        that:
+          - "'reachable_sources' in evidence"
+          - "evidence['reachable_sources'] is number and evidence['reachable_sources'] is not boolean and evidence['reachable_sources'] >= 0"
+          - "evidence['reachable_sources'] >= 2"
+        quiet: true
+        fail_msg: reachable_sources is missing, invalid or outside the lab threshold.

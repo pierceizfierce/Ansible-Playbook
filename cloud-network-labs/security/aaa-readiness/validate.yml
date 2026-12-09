@@ -1,0 +1,42 @@
+---
+# Review authentication and emergency access; local mock evidence only.
+- name: Review authentication and emergency access
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  tasks:
+    - name: Require evidence object
+      ansible.builtin.assert:
+        that:
+          - evidence is defined
+          - evidence is mapping
+        fail_msg: Evidence must be a mapping.
+        quiet: true
+    # Reject missing or malformed evidence before comparison.
+    - name: Validate central_auth_healthy
+      ansible.builtin.assert:
+        that:
+          - "'central_auth_healthy' in evidence"
+          - "evidence['central_auth_healthy'] is boolean"
+          - "evidence['central_auth_healthy'] == true"
+        quiet: true
+        fail_msg: central_auth_healthy is missing, invalid or outside the lab threshold.
+    # Reject missing or malformed evidence before comparison.
+    - name: Validate break_glass_tested
+      ansible.builtin.assert:
+        that:
+          - "'break_glass_tested' in evidence"
+          - "evidence['break_glass_tested'] is boolean"
+          - "evidence['break_glass_tested'] == true"
+        quiet: true
+        fail_msg: break_glass_tested is missing, invalid or outside the lab threshold.
+    # Reject missing or malformed evidence before comparison.
+    - name: Validate shared_admin_accounts
+      ansible.builtin.assert:
+        that:
+          - "'shared_admin_accounts' in evidence"
+          - "evidence['shared_admin_accounts'] is number and evidence['shared_admin_accounts'] is not boolean and evidence['shared_admin_accounts'] >= 0"
+          - "evidence['shared_admin_accounts'] == 0"
+        quiet: true
+        fail_msg: shared_admin_accounts is missing, invalid or outside the lab threshold.

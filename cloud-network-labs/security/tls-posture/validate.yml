@@ -1,0 +1,42 @@
+---
+# Review TLS configuration observations; local mock evidence only.
+- name: Review TLS configuration observations
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  tasks:
+    - name: Require evidence object
+      ansible.builtin.assert:
+        that:
+          - evidence is defined
+          - evidence is mapping
+        fail_msg: Evidence must be a mapping.
+        quiet: true
+    # Reject missing or malformed evidence before comparison.
+    - name: Validate legacy_tls_enabled
+      ansible.builtin.assert:
+        that:
+          - "'legacy_tls_enabled' in evidence"
+          - "evidence['legacy_tls_enabled'] is boolean"
+          - "evidence['legacy_tls_enabled'] == false"
+        quiet: true
+        fail_msg: legacy_tls_enabled is missing, invalid or outside the lab threshold.
+    # Reject missing or malformed evidence before comparison.
+    - name: Validate certificate_valid
+      ansible.builtin.assert:
+        that:
+          - "'certificate_valid' in evidence"
+          - "evidence['certificate_valid'] is boolean"
+          - "evidence['certificate_valid'] == true"
+        quiet: true
+        fail_msg: certificate_valid is missing, invalid or outside the lab threshold.
+    # Reject missing or malformed evidence before comparison.
+    - name: Validate weak_cipher_count
+      ansible.builtin.assert:
+        that:
+          - "'weak_cipher_count' in evidence"
+          - "evidence['weak_cipher_count'] is number and evidence['weak_cipher_count'] is not boolean and evidence['weak_cipher_count'] >= 0"
+          - "evidence['weak_cipher_count'] == 0"
+        quiet: true
+        fail_msg: weak_cipher_count is missing, invalid or outside the lab threshold.

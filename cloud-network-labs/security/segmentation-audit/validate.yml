@@ -1,0 +1,42 @@
+---
+# Validate workload boundary evidence; local mock evidence only.
+- name: Validate workload boundary evidence
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  tasks:
+    - name: Require evidence object
+      ansible.builtin.assert:
+        that:
+          - evidence is defined
+          - evidence is mapping
+        fail_msg: Evidence must be a mapping.
+        quiet: true
+    # Reject missing or malformed evidence before comparison.
+    - name: Validate unauthorized_paths
+      ansible.builtin.assert:
+        that:
+          - "'unauthorized_paths' in evidence"
+          - "evidence['unauthorized_paths'] is number and evidence['unauthorized_paths'] is not boolean and evidence['unauthorized_paths'] >= 0"
+          - "evidence['unauthorized_paths'] == 0"
+        quiet: true
+        fail_msg: unauthorized_paths is missing, invalid or outside the lab threshold.
+    # Reject missing or malformed evidence before comparison.
+    - name: Validate default_deny
+      ansible.builtin.assert:
+        that:
+          - "'default_deny' in evidence"
+          - "evidence['default_deny'] is boolean"
+          - "evidence['default_deny'] == true"
+        quiet: true
+        fail_msg: default_deny is missing, invalid or outside the lab threshold.
+    # Reject missing or malformed evidence before comparison.
+    - name: Validate exceptions_reviewed
+      ansible.builtin.assert:
+        that:
+          - "'exceptions_reviewed' in evidence"
+          - "evidence['exceptions_reviewed'] is boolean"
+          - "evidence['exceptions_reviewed'] == true"
+        quiet: true
+        fail_msg: exceptions_reviewed is missing, invalid or outside the lab threshold.

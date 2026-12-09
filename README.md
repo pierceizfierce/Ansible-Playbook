@@ -1,5 +1,15 @@
 # Ansible Playbook | Network & Infrastructure Automation
 
+## Cloud Network Engineering Lab Catalog
+
+Explore [60 new cloud network engineering labs](./cloud-network-labs), organized by
+routing, security, operations, hybrid connectivity, AWS, Azure, and GCP.
+
+Each lab has documented thresholds, synthetic pass/fail evidence, and a local
+validation workflow. These are offline training exercises; they do not collect
+live cloud telemetry or deploy resources. Existing featured projects and learning
+examples remain available below.
+
 A collection of Ansible playbooks, Python utilities, and automation
 workflows demonstrating network engineering, infrastructure management,
 configuration compliance, security auditing, and systems administration.
@@ -152,3 +162,7 @@ and network automation concepts.
 These examples are not represented as validated production deployments.
 All automation should be reviewed, tested, and approved before
 execution against production infrastructure.
+
+## Automated testing
+
+See [GitHub Actions CI](./CI.md) for the offline validation workflow, local test commands and security scope.
