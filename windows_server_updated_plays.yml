@@ -20,14 +20,15 @@
         server_names: "{{ range(1, 21)|list }}"
 
     - name: Add server names to the Ansible inventory
+      no_log: true
       add_host:
         name: "server{{ item }}"
         ansible_host: server{{ item }}.yourdomain.com  # Replace with actual server addresses
         ansible_user: your_username                 # Replace with your username
-        ansible_password: your_password             # Replace with your password
+        ansible_password: "{{ lookup('ansible.builtin.env', 'LAB_WINDOWS_PASSWORD', default=undef()) }}"
         ansible_port: 5986
         ansible_connection: winrm
-        ansible_winrm_server_cert_validation: ignore
+        ansible_winrm_server_cert_validation: validate
       with_items: "{{ server_names }}"
 
 - name: Configure Static IP Addresses on Windows Servers

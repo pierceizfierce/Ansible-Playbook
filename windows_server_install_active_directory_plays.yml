@@ -12,15 +12,19 @@
   tasks:
     - name: Promote to Domain Controller
       win_shell: |
-        Install-ADDSForest -DomainName "example.com" -SafeModeAdministratorPassword (ConvertTo-SecureString "YourPassword" -AsPlainText -Force) -Force
+        Install-ADDSForest -DomainName "example.com" -SafeModeAdministratorPassword (ConvertTo-SecureString $env:LAB_DSRM_PASSWORD -AsPlainText -Force) -Force
+      no_log: true
+      environment:
+        LAB_DSRM_PASSWORD: "{{ lookup('ansible.builtin.env', 'LAB_DSRM_PASSWORD', default=undef()) }}"
       vars:
         ansible_user: Administrator
-        ansible_password: YourAdministratorPassword
+        ansible_password: "{{ lookup('ansible.builtin.env', 'LAB_WINDOWS_PASSWORD', default=undef()) }}"
 - name: Join Member Servers to Domain
   hosts: member_servers
   gather_facts: no
   tasks:
     - name: Join Server to Domain
+      no_log: true
       win_domain_membership:
         name: example.com
         state: domain
@@ -28,7 +32,7 @@
         dns_servers:
           - 192.168.1.2  # IP of one of the domain controllers
         username: Administrator
-        password: YourAdministratorPassword
+        password: "{{ lookup('ansible.builtin.env', 'LAB_DOMAIN_JOIN_PASSWORD', default=undef()) }}"
 
 - name: Create Group Policy Object
   hosts: domain_controllers
