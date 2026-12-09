@@ -1,93 +1,78 @@
-Ansible Playbook Repository README
-This repository contains Ansible playbooks and associated files for automating various tasks and configurations. This README will provide you with an overview of the repository's content, instructions on how to use the playbooks, and guidelines for contributing.
+# Ansible Playbook | Network & Infrastructure Automation
 
-Table of Contents
-Introduction
-Repository Structure
-Getting Started
-Prerequisites
-Installation
-Usage
-Contributing
-License
-Introduction
-This repository is intended to assist in automating system configurations, application deployments, and various infrastructure tasks using Ansible, an open-source automation tool. The playbooks and roles provided here are organized for ease of use and maintainability.
+A collection of Ansible playbooks and Python utilities demonstrating
+network automation, configuration management, infrastructure maintenance,
+security compliance, and operational validation.
 
-Repository Structure
-The repository is organized as follows:
+These projects explore practical engineering scenarios across enterprise
+networking, Cisco, Aruba, Linux, and Windows Server environments.
 
-'''bash
+## Featured Projects
 
-ansible-playbook-branch/
-│
-├── playbooks/               # Ansible playbooks
-│   ├── playbook1.yml
-│   ├── playbook2.yml
-│   └── ...
-│
-├── roles/                   # Ansible roles
-│   ├── role1/
-│   │   ├── tasks/
-│   │   ├── defaults/
-│   │   ├── ...
-│   │
-│   ├── role2/
-│   ├── ...
-│
-├── inventories/             # Ansible inventories
-│   ├── production/
-│   ├── staging/
-│   └── ...
-│
-├── group_vars/              # Group variables for inventories
-├── host_vars/               # Host-specific variables
-│
-├── templates/               # Template files for configuration files
-├── files/                   # Static files to be copied to hosts
-│
-├── README.md                # This file
-├── LICENSE                  # Project license
-└── ...
-'''
+| Project | Description |
+|---|---|
+| [Network Change Validation](./ansible-network-change-validation) | Pre-change and post-change network state collection, comparison, and validation |
+| [Network Compliance](./ansible-network-compliance) | Automated configuration auditing against defined security and compliance policies |
+| [Configuration Backup & Drift Detection](./ansible-network-config-backup-drift) | Network configuration backups, baseline comparisons, and unauthorized configuration change detection |
 
-Getting Started
-Prerequisites
-Before using the playbooks in this repository, ensure that you have the following prerequisites installed:
+## Additional Automation Playbooks
 
-Ansible: You must have Ansible installed on your local machine or the control node. You can install Ansible by following the instructions in the official Ansible documentation.
-Installation
-Clone this repository to your local machine:
+- Cisco and Aruba switch automation
+- Linux server configuration and maintenance
+- Red Hat Enterprise Linux patch management
+- Windows Server patch management
+- Active Directory installation
+- Apache installation and configuration
+- Multi-platform package management
+- Terraform installation
+- Inventory and variable management
 
-'''bash
-git clone https://github.com/your-username/ansible-playbook-branch.git
-Navigate to the repository directory:
-'''
-'''bash
-cd ansible-playbook-branch
-Usage
-Create an inventory file in the inventories/ directory, or use the existing ones.
+## Technical Skills Demonstrated
 
-Edit the group and host variables in the group_vars/ and host_vars/ directories as needed for your environment.
+- Ansible playbook development
+- Python scripting and automation
+- YAML configuration management
+- Network configuration auditing
+- Configuration drift detection
+- Pre-change and post-change validation
+- Infrastructure patch management
+- Multi-vendor network automation
+- Structured reporting and error handling
+- Inventory management
+- Infrastructure security and compliance
 
-Execute the desired playbook using the following command:
-'''
-'''bash
-ansible-playbook -i inventories/your-inventory-file playbook1.yml
-Replace your-inventory-file and playbook1.yml with the appropriate values.
-'''
-Contributing
-We welcome contributions from the community. If you want to contribute to this repository, please follow these guidelines:
+## Security Practices
 
-Fork the repository.
+- Separation of credentials from playbooks
+- Environment-based credential management
+- Least-privilege access principles
+- Sensitive file exclusions through .gitignore
+- Read-only network collection for diagnostic workflows
+- Human-reviewed remediation and configuration changes
+- Mock data for demonstration and testing
 
-Create a new branch from the main branch for your changes.
+## Testing and Documentation
 
-Make your changes, add or update playbooks, roles, or documentation.
+Featured projects include:
 
-Test your changes to ensure they work as expected.
+- Detailed README documentation
+- Commented automation scripts
+- Security considerations
+- Example inventories and mock data
+- Sample reports
+- Python unit tests
+- Technical walkthroughs
 
-Create a pull request to the main branch of this repository.
+## Getting Started
 
-Ensure your pull request includes a clear description of the changes you made and why they are valuable.
+Review the README within each featured project directory for
+dependencies, installation instructions, configuration requirements,
+and execution examples.
 
+## Disclaimer
 
+These projects are intended for personal labs, technical demonstrations,
+and professional development.
+
+All playbooks should be reviewed and validated in a controlled
+environment before execution against production infrastructure.
