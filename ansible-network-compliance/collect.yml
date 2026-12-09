@@ -1,0 +1,47 @@
+---
+# Explicit opt-in. No config writes, clears, reloads or remediation.
+- name: Collect approved IOS running config
+  hosts: ios_lab
+  gather_facts: false
+  serial: 1
+  any_errors_fatal: true
+  tasks:
+    - name: Verify authorization and safe output name
+      ansible.builtin.assert:
+        that:
+          - approved_collection | default(false) | bool
+          - inventory_hostname is match('^[a-zA-Z0-9_-]+$')
+          - ansible_host_key_checking | bool
+          - not (ansible_host_key_auto_add | bool)
+    - name: Create private controller evidence directory
+      ansible.builtin.file:
+        path: "{{ playbook_dir }}/private"
+        state: directory
+        mode: '0700'
+      delegate_to: localhost
+    - name: Check whether the evidence file already exists
+      ansible.builtin.stat:
+        path: "{{ playbook_dir }}/private/{{ inventory_hostname }}.cfg"
+      register: existing_evidence
+      delegate_to: localhost
+    - name: Fail closed if evidence would be reused
+      ansible.builtin.assert:
+        that:
+          - not existing_evidence.stat.exists
+    - name: Read full running configuration
+      cisco.ios.ios_command:
+        commands:
+          - show running-config
+      register: evidence
+      no_log: true
+      changed_when: false
+      failed_when: evidence.stdout is not defined or evidence.stdout | length != 1 or '% Invalid input' in evidence.stdout[0] or '% Authorization failed' in evidence.stdout[0]
+    - name: Save copy for local review without exposing it to job logs
+      ansible.builtin.copy:
+        content: "{{ evidence.stdout[0] }}"
+        dest: "{{ playbook_dir }}/private/{{ inventory_hostname }}.cfg"
+        mode: '0600'
+        force: false
+      delegate_to: localhost
+      no_log: true
+

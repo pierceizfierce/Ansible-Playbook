@@ -1,0 +1,2 @@
+# Interview
+Explain baseline vs desired state and why a pre-existing fault should not become a silent pass. Compare BGP adjacency, route next hop, physical/L2 interface status, VPN state and application evidence. A numeric BGP prefix count means adjacency evidence, not that every expected prefix is present. Describe pre-change, approved change, post-check and rollback stop conditions; the tool never makes changes. Parser scope is intentionally limited; missing data fails closed.

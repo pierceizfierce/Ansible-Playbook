@@ -1,0 +1,10 @@
+{
+  "changed": true,
+  "categories": {
+    "routing": 2,
+    "access-policy": 2
+  },
+  "old_line_count": 11,
+  "new_line_count": 11,
+  "note": "Counts reflect changed line occurrences, not semantic impact. Inspect original privately."
+}

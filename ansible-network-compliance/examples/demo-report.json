@@ -1,0 +1,42 @@
+[
+  {
+    "control": "SSH_V2",
+    "status": "PASS",
+    "detail": "Explicit SSH version 2 configured"
+  },
+  {
+    "control": "AAA_LOCAL_FALLBACK",
+    "status": "PASS",
+    "detail": "Default AAA login method includes local fallback; test real access separately"
+  },
+  {
+    "control": "NTP",
+    "status": "PASS",
+    "detail": "All approved NTP servers explicitly configured"
+  },
+  {
+    "control": "SYSLOG",
+    "status": "FAIL",
+    "detail": "All approved syslog destinations explicitly configured"
+  },
+  {
+    "control": "SNMP_GROUP",
+    "status": "PASS",
+    "detail": "SNMPv3 privacy group exists; user/auth algorithms not proven"
+  },
+  {
+    "control": "NO_COMMUNITY",
+    "status": "PASS",
+    "detail": "No explicit SNMP community line"
+  },
+  {
+    "control": "VTY_SSH_ONLY",
+    "status": "FAIL",
+    "detail": "Each observed VTY block explicitly permits only SSH"
+  },
+  {
+    "control": "VTY_ACL",
+    "status": "FAIL",
+    "detail": "Each observed VTY references the approved inbound ACL; ACL contents not evaluated"
+  }
+]

@@ -1,0 +1,47 @@
+---
+# Every run must use an explicit run ID; backups are immutable within that run.
+- name: Read-only network configuration backup
+  hosts: ios_lab
+  gather_facts: false
+  serial: 1
+  any_errors_fatal: true
+  tasks:
+    - name: Validate authorization and output path
+      ansible.builtin.assert:
+        that:
+          - approved_backup | default(false) | bool
+          - backup_id | default('') is match('^[A-Za-z0-9_-]{1,40}$')
+          - inventory_hostname is match('^[A-Za-z0-9_-]+$')
+          - ansible_host_key_checking | bool
+          - not (ansible_host_key_auto_add | bool)
+    - name: Create protected local backup directory
+      ansible.builtin.file:
+        path: "{{ playbook_dir }}/private/{{ backup_id }}"
+        state: directory
+        mode: '0700'
+      delegate_to: localhost
+    - name: Check whether the evidence file already exists
+      ansible.builtin.stat:
+        path: "{{ playbook_dir }}/private/{{ backup_id }}/{{ inventory_hostname }}.cfg"
+      register: existing_evidence
+      delegate_to: localhost
+    - name: Fail closed if evidence would be reused
+      ansible.builtin.assert:
+        that:
+          - not existing_evidence.stat.exists
+    - name: Read running configuration only
+      cisco.ios.ios_command:
+        commands: [show running-config]
+      register: captured
+      changed_when: false
+      no_log: true
+      failed_when: captured.stdout is not defined or captured.stdout | length != 1 or '% Invalid input' in captured.stdout[0] or '% Authorization failed' in captured.stdout[0]
+    - name: Store controller backup once
+      ansible.builtin.copy:
+        content: "{{ captured.stdout[0] }}"
+        dest: "{{ playbook_dir }}/private/{{ backup_id }}/{{ inventory_hostname }}.cfg"
+        mode: '0600'
+        force: false
+      no_log: true
+      delegate_to: localhost
+

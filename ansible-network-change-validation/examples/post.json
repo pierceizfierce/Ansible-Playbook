@@ -1,0 +1,18 @@
+{
+  "timestamp": "2026-12-09T12:10:00Z",
+  "bgp": {
+    "192.0.2.2": "down"
+  },
+  "interfaces": {
+    "GigabitEthernet0/0/0": "up"
+  },
+  "routes": {
+    "10.30.0.0/16": "192.0.2.6"
+  },
+  "vpn": {
+    "atlas-branch": "up"
+  },
+  "probes": {
+    "branch-https": "fail"
+  }
+}

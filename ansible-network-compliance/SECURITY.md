@@ -1,0 +1,2 @@
+# Security
+No credentials or production identifiers. Read-only command authorization, verified SSH host keys, no auto-add, no persistent message logging, no_log for sensitive tasks and 0700/0600 controller storage. Raw running configuration can contain hashes, keys and communities; keep outside version control, encrypt and restrict retention. Python reports use fixed control labels, not raw config. No automatic changes or global hardening. Review AAA/VTY impact and validate break-glass access before any separate change.

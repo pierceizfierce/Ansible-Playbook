@@ -1,0 +1,2 @@
+# Interview
+Explain why Ansible collects configuration and Python provides deterministic policy rules; what network_cli does; why host keys matter; why AAA local fallback must be validated rather than blindly configured; why absence of an SNMP user from running-config does not prove no user exists; why VTY ACL references are not effective packet policy; why a missing config must be UNKNOWN. Demonstrate the failing mock, then reason through approved remediation with pre/post evidence and rollback. This is a lab, not a production deployment.

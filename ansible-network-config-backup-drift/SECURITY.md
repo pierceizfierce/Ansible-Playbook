@@ -1,0 +1,2 @@
+# Security
+Raw backups may contain credentials, ACLs and topology. Store outside Git in encrypted controlled storage, owner-only permissions and retention; use approved SSH key/secret mechanism and known_hosts. Never publish real backups or diff lines. Reports expose only fixed categories/counts. No restore, auto-rollback or config changes. Verify baseline integrity and authorization; do not trust an unapproved baseline.

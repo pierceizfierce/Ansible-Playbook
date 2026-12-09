@@ -1,0 +1,51 @@
+---
+- name: Collect pre/post control-plane evidence without configuration changes
+  hosts: ios_lab
+  gather_facts: false
+  serial: 1
+  any_errors_fatal: true
+  tasks:
+    - name: Require explicit approval and label
+      ansible.builtin.assert:
+        that:
+          - approved_capture | default(false) | bool
+          - phase | default('') in ['pre','post']
+          - run_id | default('') is match('^[A-Za-z0-9_-]{1,40}$')
+          - inventory_hostname is match('^[A-Za-z0-9_-]+$')
+          - ansible_host_key_checking | bool
+          - not (ansible_host_key_auto_add | bool)
+    - name: Prepare protected controller evidence directory
+      ansible.builtin.file:
+        path: "{{ playbook_dir }}/private/{{ run_id }}"
+        state: directory
+        mode: '0700'
+      delegate_to: localhost
+    - name: Check whether the evidence file already exists
+      ansible.builtin.stat:
+        path: "{{ playbook_dir }}/private/{{ run_id }}/{{ inventory_hostname }}-{{ phase }}.json"
+      register: existing_evidence
+      delegate_to: localhost
+    - name: Fail closed if evidence would be reused
+      ansible.builtin.assert:
+        that:
+          - not existing_evidence.stat.exists
+    - name: Collect read-only IOS XE show commands
+      cisco.ios.ios_command:
+        commands:
+          - show ip bgp summary
+          - show ip interface brief
+          - show ip route
+          - show crypto ikev2 sa
+      register: evidence
+      changed_when: false
+      no_log: true
+      failed_when: evidence.stdout is not defined or evidence.stdout | length != 4 or '% Invalid input' in (evidence.stdout | join(' ')) or '% Authorization failed' in (evidence.stdout | join(' '))
+    - name: Save raw evidence once
+      ansible.builtin.copy:
+        content: "{{ {'timestamp': now(utc=true, fmt='%Y-%m-%dT%H:%M:%SZ'), 'stdout': evidence.stdout} | to_nice_json }}"
+        dest: "{{ playbook_dir }}/private/{{ run_id }}/{{ inventory_hostname }}-{{ phase }}.json"
+        mode: '0600'
+        force: false
+      delegate_to: localhost
+      no_log: true
+

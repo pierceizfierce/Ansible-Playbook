@@ -1,0 +1,38 @@
+[
+  {
+    "status": "FAIL",
+    "kind": "bgp",
+    "id": "192.0.2.2",
+    "detail": "Post-change value differs from approved desired state"
+  },
+  {
+    "status": "PASS",
+    "kind": "interfaces",
+    "id": "GigabitEthernet0/0/0",
+    "detail": "Post-change matches approved desired state"
+  },
+  {
+    "status": "FAIL",
+    "kind": "routes",
+    "id": "10.30.0.0/16",
+    "detail": "Post-change value differs from approved desired state"
+  },
+  {
+    "status": "FAIL",
+    "kind": "routes",
+    "id": "10.30.0.0/16",
+    "detail": "Unexpected next-hop/route presence change"
+  },
+  {
+    "status": "PASS",
+    "kind": "vpn",
+    "id": "atlas-branch",
+    "detail": "Post-change matches approved desired state"
+  },
+  {
+    "status": "FAIL",
+    "kind": "probes",
+    "id": "branch-https",
+    "detail": "Post-change value differs from approved desired state"
+  }
+]

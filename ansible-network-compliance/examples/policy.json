@@ -1,0 +1,9 @@
+{
+  "ntp_servers": [
+    "10.80.20.20"
+  ],
+  "syslog_servers": [
+    "10.80.20.30"
+  ],
+  "vty_acl": "ATLAS-MGMT"
+}
