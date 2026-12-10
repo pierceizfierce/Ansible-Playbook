@@ -1,0 +1,8 @@
+{
+  "run_mode": "render",
+  "target_namespace": "atlas-demo",
+  "policy_name": "web-ingress",
+  "target_app": "web",
+  "allowed_client": "client",
+  "target_port": 8080
+}

@@ -1,0 +1,145 @@
+---
+# Creates a dedicated restricted namespace and a read-only service identity.
+- name: Reconcile a restricted Kubernetes namespace and scoped reader identity
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  vars:
+    run_mode: render
+    target_namespace: atlas-demo
+    service_account: atlas-auditor
+    policy_version: v1.34
+    kubeconfig_path: ""
+    kube_context: ""
+    confirm_context: ""
+    acknowledge_rbac: false
+  tasks:
+    - name: Validate namespace, identity, policy version and execution mode
+      ansible.builtin.assert:
+        that:
+          - run_mode in ['render', 'check', 'apply']
+          - target_namespace is match('^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$')
+          - target_namespace != 'default' and not target_namespace.startswith('kube-')
+          - service_account is match('^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$')
+          - service_account != 'default'
+          - policy_version is match('^v1[.][0-9]{1,2}$')
+        fail_msg: Invalid protected namespace, identity, policy version or execution mode.
+    - name: Gate any live access and explicitly acknowledge RBAC changes
+      ansible.builtin.assert:
+        that:
+          - kubeconfig_path | length > 0
+          - kube_context | length > 0
+          - run_mode != 'check' or ansible_check_mode
+          - run_mode != 'apply' or (confirm_context == kube_context and acknowledge_rbac is sameas true and not ansible_check_mode)
+        fail_msg: Live access requires explicit context and confirmation; RBAC apply requires acknowledgement.
+      when: run_mode != 'render'
+    - name: Build namespace and narrowly scoped identity manifests
+      ansible.builtin.set_fact:
+        namespace_definition:
+          apiVersion: v1
+          kind: Namespace
+          metadata:
+            name: "{{ target_namespace }}"
+            labels:
+              managed-by: atlas-lab
+              pod-security.kubernetes.io/enforce: restricted
+              pod-security.kubernetes.io/warn: restricted
+              pod-security.kubernetes.io/audit: restricted
+              pod-security.kubernetes.io/enforce-version: "{{ policy_version }}"
+              pod-security.kubernetes.io/warn-version: "{{ policy_version }}"
+              pod-security.kubernetes.io/audit-version: "{{ policy_version }}"
+        namespace_objects:
+          - apiVersion: v1
+            kind: ServiceAccount
+            metadata:
+              name: "{{ service_account }}"
+              namespace: "{{ target_namespace }}"
+              labels: {managed-by: atlas-lab}
+            automountServiceAccountToken: false
+          - apiVersion: rbac.authorization.k8s.io/v1
+            kind: Role
+            metadata:
+              name: "{{ service_account }}-reader"
+              namespace: "{{ target_namespace }}"
+              labels: {managed-by: atlas-lab}
+            rules:
+              - apiGroups: [""]
+                resources: [pods, services]
+                verbs: [get, list, watch]
+              - apiGroups: [apps]
+                resources: [deployments]
+                verbs: [get, list, watch]
+              - apiGroups: [discovery.k8s.io]
+                resources: [endpointslices]
+                verbs: [get, list, watch]
+          - apiVersion: rbac.authorization.k8s.io/v1
+            kind: RoleBinding
+            metadata:
+              name: "{{ service_account }}-reader"
+              namespace: "{{ target_namespace }}"
+              labels: {managed-by: atlas-lab}
+            subjects:
+              - kind: ServiceAccount
+                name: "{{ service_account }}"
+                namespace: "{{ target_namespace }}"
+            roleRef:
+              apiGroup: rbac.authorization.k8s.io
+              kind: Role
+              name: "{{ service_account }}-reader"
+    - name: Render without accessing a Kubernetes cluster
+      ansible.builtin.debug:
+        msg: "{{ [namespace_definition] + namespace_objects }}"
+      when: run_mode == 'render'
+    - name: Reconcile explicit namespace and read-only identity
+      when: run_mode != 'render'
+      block:
+        - name: Inspect existing namespace ownership
+          kubernetes.core.k8s_info:
+            kubeconfig: "{{ kubeconfig_path }}"
+            context: "{{ kube_context }}"
+            validate_certs: true
+            api_version: v1
+            kind: Namespace
+            name: "{{ target_namespace }}"
+          register: existing_namespace
+          no_log: true
+        - name: Refuse changing a namespace owned by another operator
+          ansible.builtin.assert:
+            that:
+              - existing_namespace.resources | length == 0 or (existing_namespace.resources[0].metadata.labels | default({})).get('managed-by') == 'atlas-lab'
+            fail_msg: Existing namespace is not labeled atlas-lab; review separately.
+        - name: Create or reconcile restricted namespace
+          kubernetes.core.k8s:
+            kubeconfig: "{{ kubeconfig_path }}"
+            context: "{{ kube_context }}"
+            validate_certs: true
+            definition: "{{ namespace_definition }}"
+            state: present
+            apply: true
+            server_side_apply:
+              field_manager: atlas-namespace
+              force_conflicts: false
+          no_log: true
+        - name: Reconcile namespace ServiceAccount and reader Role/RoleBinding
+          kubernetes.core.k8s:
+            kubeconfig: "{{ kubeconfig_path }}"
+            context: "{{ kube_context }}"
+            validate_certs: true
+            definition: "{{ item }}"
+            state: present
+            apply: true
+            server_side_apply:
+              field_manager: atlas-namespace
+              force_conflicts: false
+          loop: "{{ namespace_objects }}"
+          when: run_mode == 'apply' or existing_namespace.resources | length > 0
+          no_log: true
+        - name: Note check mode limitation for absent namespace
+          ansible.builtin.debug:
+            msg: Namespace does not exist yet; dependent RBAC checks require a separately created namespace.
+          when: run_mode == 'check' and existing_namespace.resources | length == 0
+      rescue:
+        - name: Report bounded error without exposing API response bodies
+          ansible.builtin.fail:
+            msg: Namespace or scoped RBAC reconciliation failed. Check permissions, ownership and policy admission; inspect for partial changes.

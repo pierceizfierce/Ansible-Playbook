@@ -1,0 +1,94 @@
+---
+# Configure only an approved registry hosts.toml file; no daemon restart.
+- name: Configure approved containerd registry access
+  hosts: container_hosts
+  gather_facts: false
+  become: false
+  serial: 1
+  any_errors_fatal: true
+  vars:
+    run_mode: render
+    approved_hosts: []
+    confirm_host_changes: false
+    registry: registry.example.com
+  tasks:
+    - name: Gate before SSH
+      ansible.builtin.assert:
+        that:
+          - run_mode in ['render','check','apply']
+          - registry is match('^[a-z0-9][a-z0-9.-]+[a-z0-9]$')
+          - "'..' not in registry"
+          - run_mode == 'render' or (approved_hosts is sequence and approved_hosts is not string and inventory_hostname in approved_hosts)
+          - run_mode != 'check' or ansible_check_mode
+          - run_mode != 'apply' or (confirm_host_changes is sameas true and not ansible_check_mode)
+        fail_msg: Invalid registry or unapproved host/mode.
+    - name: Render proposed registry configuration
+      ansible.builtin.debug:
+        msg: "Would configure HTTPS-only pull/resolve for {{ registry }} without restarting containerd."
+      when: run_mode == 'render'
+    - name: Stop offline render
+      ansible.builtin.meta: end_host
+      when: run_mode == 'render'
+    - name: Read existing containerd registry config directory
+      ansible.builtin.stat:
+        path: /etc/containerd/certs.d
+        follow: false
+      register: cert_dir
+      become: true
+    - name: Require preconfigured directory
+      ansible.builtin.assert:
+        that:
+          - cert_dir.stat.exists
+          - cert_dir.stat.isdir
+          - not cert_dir.stat.islnk
+        fail_msg: Existing containerd certs.d must be a real directory; verify config_path separately.
+    - name: Inspect target registry directory
+      ansible.builtin.stat:
+        path: "/etc/containerd/certs.d/{{ registry }}"
+        follow: false
+      register: registry_dir
+      become: true
+    - name: Refuse symlink
+      ansible.builtin.assert:
+        that:
+          - not registry_dir.stat.exists or (registry_dir.stat.isdir and not registry_dir.stat.islnk)
+        fail_msg: Refusing unexpected registry path.
+    - name: Inspect existing registry file
+      ansible.builtin.stat:
+        path: "/etc/containerd/certs.d/{{ registry }}/hosts.toml"
+        follow: false
+      register: registry_file
+      become: true
+    - name: Refuse unexpected configuration file
+      ansible.builtin.assert:
+        that:
+          - not registry_file.stat.exists or (registry_file.stat.isreg and not registry_file.stat.islnk)
+        fail_msg: Refusing unexpected registry configuration file.
+    - name: Configure registry
+      become: true
+      block:
+        - name: Create scoped directory
+          ansible.builtin.file:
+            path: "/etc/containerd/certs.d/{{ registry }}"
+            state: directory
+            owner: root
+            group: root
+            mode: '0755'
+        - name: Install reviewed registry config with backup
+          ansible.builtin.copy:
+            dest: "/etc/containerd/certs.d/{{ registry }}/hosts.toml"
+            content: |
+              server = "https://{{ registry }}"
+              [host."https://{{ registry }}"]
+                capabilities = ["pull", "resolve"]
+                skip_verify = false
+            owner: root
+            group: root
+            mode: '0644'
+            backup: true
+            follow: false
+          when: not ansible_check_mode or registry_dir.stat.exists
+      rescue:
+        - name: Fail safely
+          ansible.builtin.fail:
+            msg: Registry configuration failed. Inspect backup and ownership; do not restart blindly.

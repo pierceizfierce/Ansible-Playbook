@@ -1,0 +1,140 @@
+---
+# Update only one image field on an existing approved lab-owned Deployment.
+- name: Safely perform a Kubernetes rolling image update
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  vars:
+    run_mode: render
+    target_namespace: atlas-demo
+    deployment_name: web
+    container_name: web
+    expected_current_image: registry.example.invalid/team/web:v1
+    new_image: registry.example.invalid/team/web:v2
+    kubeconfig_path: ""
+    kube_context: ""
+    confirm_context: ""
+    acknowledge_rollout: false
+  tasks:
+    - name: Validate target and distinct images
+      ansible.builtin.assert:
+        that:
+          - run_mode in ['render','check','apply']
+          - target_namespace is match('^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$')
+          - target_namespace != 'default' and not target_namespace.startswith('kube-')
+          - deployment_name is match('^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$')
+          - container_name is match('^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$')
+          - expected_current_image != new_image
+        fail_msg: Invalid or protected deployment target, or identical image references.
+    - name: Require explicit API context and approved image digests
+      ansible.builtin.assert:
+        that:
+          - kubeconfig_path | length > 0
+          - kube_context | length > 0
+          - expected_current_image is search('@sha256:[0-9a-f]{64}$')
+          - new_image is search('@sha256:[0-9a-f]{64}$')
+          - "'.invalid/' not in expected_current_image and '.invalid/' not in new_image"
+          - run_mode != 'check' or ansible_check_mode
+          - run_mode != 'apply' or (confirm_context == kube_context and acknowledge_rollout is sameas true and not ansible_check_mode)
+        fail_msg: Live rollout requires exact context, immutable image digests and explicit apply acknowledgement.
+      when: run_mode != 'render'
+    - name: Render intended change without API access
+      ansible.builtin.debug:
+        msg:
+          namespace: "{{ target_namespace }}"
+          deployment: "{{ deployment_name }}"
+          container: "{{ container_name }}"
+          previous_image: "{{ expected_current_image }}"
+          proposed_image: "{{ new_image }}"
+      when: run_mode == 'render'
+    - name: Inspect, patch and validate rollout
+      when: run_mode != 'render'
+      block:
+        - name: Read existing Deployment
+          kubernetes.core.k8s_info:
+            kubeconfig: "{{ kubeconfig_path }}"
+            context: "{{ kube_context }}"
+            validate_certs: true
+            api_version: apps/v1
+            kind: Deployment
+            namespace: "{{ target_namespace }}"
+            name: "{{ deployment_name }}"
+          register: before
+          no_log: true
+        - name: Refuse absent Deployment
+          ansible.builtin.assert:
+            that: before.resources | length == 1
+            fail_msg: Named Deployment does not exist.
+        - name: Record existing object privately
+          ansible.builtin.set_fact:
+            existing: "{{ before.resources[0] }}"
+          no_log: true
+        - name: Verify ownership, availability, and safe rolling strategy
+          ansible.builtin.assert:
+            that:
+              - (existing.metadata.labels | default({})).get('managed-by') == 'atlas-lab'
+              - existing.spec.strategy.type == 'RollingUpdate'
+              - existing.spec.strategy.rollingUpdate.maxUnavailable in [0,'0%']
+              - existing.spec.replicas | int >= 2
+              - existing.status.availableReplicas | default(0) | int >= existing.spec.replicas | int
+              - existing.status.observedGeneration | default(0) | int == existing.metadata.generation | int
+              - existing.spec.template.spec.containers | selectattr('name','equalto',container_name) | list | length == 1
+            fail_msg: Deployment ownership, baseline availability, container or rolling strategy is not acceptable.
+        - name: Identify the target container index
+          ansible.builtin.set_fact:
+            container_index: "{{ (existing.spec.template.spec.containers | map(attribute='name') | list).index(container_name) }}"
+        - name: Confirm known prior approved image
+          ansible.builtin.assert:
+            that:
+              - existing.spec.template.spec.containers[container_index | int].image == expected_current_image
+            fail_msg: Current image differs from expected approved digest. Stop and review drift.
+        - name: Atomically verify resource version and replace only the image
+          kubernetes.core.k8s_json_patch:
+            kubeconfig: "{{ kubeconfig_path }}"
+            context: "{{ kube_context }}"
+            validate_certs: true
+            api_version: apps/v1
+            kind: Deployment
+            namespace: "{{ target_namespace }}"
+            name: "{{ deployment_name }}"
+            patch:
+              - op: test
+                path: /metadata/resourceVersion
+                value: "{{ existing.metadata.resourceVersion }}"
+              - op: test
+                path: "/spec/template/spec/containers/{{ container_index }}/name"
+                value: "{{ container_name }}"
+              - op: test
+                path: "/spec/template/spec/containers/{{ container_index }}/image"
+                value: "{{ expected_current_image }}"
+              - op: replace
+                path: "/spec/template/spec/containers/{{ container_index }}/image"
+                value: "{{ new_image }}"
+          no_log: true
+        - name: Poll for the approved image, observed generation and all updated replicas available
+          kubernetes.core.k8s_info:
+            kubeconfig: "{{ kubeconfig_path }}"
+            context: "{{ kube_context }}"
+            validate_certs: true
+            api_version: apps/v1
+            kind: Deployment
+            namespace: "{{ target_namespace }}"
+            name: "{{ deployment_name }}"
+          register: after
+          until:
+            - after.resources | length == 1
+            - after.resources[0].metadata.generation | int > existing.metadata.generation | int
+            - after.resources[0].status.observedGeneration | default(0) | int == after.resources[0].metadata.generation | int
+            - after.resources[0].status.updatedReplicas | default(0) | int == after.resources[0].spec.replicas | int
+            - after.resources[0].status.availableReplicas | default(0) | int == after.resources[0].spec.replicas | int
+            - after.resources[0].status.replicas | default(0) | int == after.resources[0].spec.replicas | int
+            - after.resources[0].spec.template.spec.containers | selectattr('name','equalto',container_name) | map(attribute='image') | list == [new_image]
+          retries: 30
+          delay: 10
+          no_log: true
+          when: run_mode == 'apply'
+      rescue:
+        - name: Stop and report controlled rollout failure
+          ansible.builtin.fail:
+            msg: Rollout could not be safely completed. Inspect current Deployment and events; review rollback to the approved prior digest before retrying.

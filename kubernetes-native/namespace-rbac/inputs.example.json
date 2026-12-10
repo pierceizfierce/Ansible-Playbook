@@ -1,0 +1,6 @@
+{
+  "run_mode": "render",
+  "target_namespace": "atlas-demo",
+  "service_account": "atlas-auditor",
+  "policy_version": "v1.34"
+}

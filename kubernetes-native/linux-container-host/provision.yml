@@ -1,0 +1,70 @@
+---
+# Install a distro-packaged container runtime on explicitly approved Debian-family hosts.
+- name: Prepare dedicated Linux container hosts
+  hosts: container_hosts
+  gather_facts: false
+  become: false
+  serial: 1
+  any_errors_fatal: true
+  vars:
+    run_mode: render
+    approved_hosts: []
+    confirm_host_changes: false
+  tasks:
+    # assert/debug are controller-side actions; no SSH is needed for render or rejection.
+    - name: Validate execution mode before connecting
+      ansible.builtin.assert:
+        that:
+          - run_mode in ['render','check','apply']
+          - run_mode == 'render' or (approved_hosts is sequence and approved_hosts is not string and inventory_hostname in approved_hosts)
+          - run_mode != 'check' or ansible_check_mode
+          - run_mode != 'apply' or (confirm_host_changes is sameas true and not ansible_check_mode)
+        fail_msg: Live host setup requires an explicit inventory allowlist and approved execution mode.
+    - name: Render planned package and service without connecting
+      ansible.builtin.debug:
+        msg: "Would ensure containerd from signed distro repositories is installed, then enable/start its service on {{ inventory_hostname }}."
+      when: run_mode == 'render'
+    - name: End offline render without connecting to the host
+      ansible.builtin.meta: end_host
+      when: run_mode == 'render'
+    - name: Discover supported host platform
+      ansible.builtin.setup:
+        gather_subset: [min]
+    - name: Verify target operating system and service manager
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.os_family == 'Debian'
+          - ansible_facts.distribution in ['Ubuntu','Debian']
+          - ansible_facts.service_mgr == 'systemd'
+        fail_msg: Only approved Ubuntu/Debian systemd hosts are supported.
+    - name: Prepare runtime with least necessary privilege
+      become: true
+      block:
+        - name: Install containerd without upgrading unrelated packages
+          ansible.builtin.apt:
+            name: containerd
+            state: present
+            update_cache: "{{ not ansible_check_mode }}"
+            cache_valid_time: "{{ omit if ansible_check_mode else 3600 }}"
+            install_recommends: false
+            allow_unauthenticated: false
+            fail_on_autoremove: true
+            auto_install_module_deps: false
+            lock_timeout: 120
+            force_apt_get: true
+        - name: Collect current services
+          ansible.builtin.service_facts:
+        - name: Enable and start runtime without restarting an already active service
+          ansible.builtin.systemd_service:
+            name: containerd
+            enabled: true
+            state: started
+          when: not ansible_check_mode or 'containerd.service' in ansible_facts.services
+        - name: Explain preview limitation if runtime is not installed yet
+          ansible.builtin.debug:
+            msg: Service start preview skipped because containerd is not yet installed.
+          when: ansible_check_mode and 'containerd.service' not in ansible_facts.services
+      rescue:
+        - name: Stop safely instead of blindly removing packages
+          ansible.builtin.fail:
+            msg: Runtime preparation failed. Verify package repository, privileges, apt lock and systemd status; inspect partial changes before retrying.

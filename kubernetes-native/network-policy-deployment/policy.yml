@@ -1,0 +1,86 @@
+---
+# This narrows inbound access to selected lab workloads; it does not govern all namespace traffic.
+- name: Manage scoped Kubernetes network policy
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  vars:
+    run_mode: render
+    target_namespace: atlas-demo
+    policy_name: web-ingress
+    target_app: web
+    allowed_client: client
+    target_port: 8080
+    kubeconfig_path: ""
+    kube_context: ""
+    confirm_context: ""
+    acknowledge_impact: false
+  tasks:
+    - name: Validate scope and mode
+      ansible.builtin.assert:
+        that:
+          - run_mode in ['render', 'check', 'apply']
+          - target_namespace is match('^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$')
+          - target_namespace not in ['kube-system', 'kube-public', 'kube-node-lease']
+          - policy_name is match('^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$')
+          - target_app is match('^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$')
+          - allowed_client is match('^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$')
+          - target_port is integer and target_port >= 1 and target_port <= 65535
+        fail_msg: Invalid policy scope or port.
+    - name: Require explicit API context and impact acknowledgement
+      ansible.builtin.assert:
+        that:
+          - kubeconfig_path | length > 0
+          - kube_context | length > 0
+          - run_mode != 'check' or ansible_check_mode
+          - run_mode != 'apply' or (confirm_context == kube_context and acknowledge_impact is sameas true and not ansible_check_mode)
+        fail_msg: Confirm the Kubernetes context and acknowledge potential ingress disruption.
+      when: run_mode != 'render'
+    - name: Build a narrowly scoped ingress policy
+      ansible.builtin.set_fact:
+        policy:
+          apiVersion: networking.k8s.io/v1
+          kind: NetworkPolicy
+          metadata:
+            name: "{{ policy_name }}"
+            namespace: "{{ target_namespace }}"
+            labels:
+              managed-by: atlas-lab
+          spec:
+            podSelector:
+              matchLabels:
+                app: "{{ target_app }}"
+                managed-by: atlas-lab
+            policyTypes: [Ingress]
+            ingress:
+              - from:
+                  - podSelector:
+                      matchLabels:
+                        app: "{{ allowed_client }}"
+                ports:
+                  - protocol: TCP
+                    port: "{{ target_port }}"
+    - name: Render proposed policy without contacting Kubernetes
+      ansible.builtin.debug:
+        var: policy
+      when: run_mode == 'render'
+    - name: Reconcile approved policy
+      when: run_mode != 'render'
+      block:
+        - name: Apply or preview policy without forcing ownership conflicts
+          kubernetes.core.k8s:
+            kubeconfig: "{{ kubeconfig_path }}"
+            context: "{{ kube_context }}"
+            validate_certs: true
+            definition: "{{ policy }}"
+            apply: true
+            state: present
+            server_side_apply:
+              field_manager: atlas-ansible-network
+              force_conflicts: false
+          no_log: true
+      rescue:
+        - name: Report safe failure
+          ansible.builtin.fail:
+            msg: Policy reconciliation failed. Check the namespace, RBAC, API admission, existing policies and ownership before retrying.

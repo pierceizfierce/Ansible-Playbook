@@ -1,0 +1,8 @@
+{
+  "run_mode": "render",
+  "target_namespace": "atlas-demo",
+  "app_name": "web",
+  "image": "registry.example.invalid/team/web:v1",
+  "replicas": 2,
+  "app_port": 8080
+}

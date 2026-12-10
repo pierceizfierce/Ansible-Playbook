@@ -1,0 +1,6 @@
+---
+# Documentation-only IP; do not use this inventory for real remote access.
+container_hosts:
+  hosts:
+    atlas-linux-lab:
+      ansible_host: 192.0.2.30

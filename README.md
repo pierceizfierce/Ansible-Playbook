@@ -1,5 +1,11 @@
 # Ansible Playbook | Network & Infrastructure Automation
 
+## Native Cloud and Kubernetes Automation — Batches 1–6
+
+See the [native automation project catalog](./kubernetes-native) for the new provider/API-backed
+automation, including security documentation, scoped permissions, mock tests, and
+operator-controlled execution. No infrastructure is deployed automatically.
+
 ## Cloud Network Engineering Lab Catalog
 
 Explore [60 new cloud network engineering labs](./cloud-network-labs), organized by

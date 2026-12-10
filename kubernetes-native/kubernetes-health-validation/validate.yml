@@ -1,0 +1,111 @@
+---
+# Same health checks before and after an approved deployment, with explicit expected image.
+- name: Validate Kubernetes deployment and service health
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  vars:
+    run_mode: render
+    phase: pre
+    target_namespace: atlas-demo
+    deployment_name: web
+    service_name: web
+    container_name: web
+    expected_image: registry.example.invalid/team/web:v1
+    minimum_replicas: 2
+    kubeconfig_path: ""
+    kube_context: ""
+  tasks:
+    - name: Validate scope and phase
+      ansible.builtin.assert:
+        that:
+          - run_mode in ['render','read']
+          - phase in ['pre','post']
+          - target_namespace is match('^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$')
+          - minimum_replicas is integer and minimum_replicas >= 1 and minimum_replicas <= 100
+        fail_msg: Invalid scope or phase.
+    - name: Render health criteria
+      ansible.builtin.debug:
+        msg: "Would validate {{ phase }} Deployment generation, available replicas, expected image and ready Service endpoints."
+      when: run_mode == 'render'
+    - name: Require explicit trusted context and expected immutable image
+      ansible.builtin.assert:
+        that:
+          - kubeconfig_path | length > 0
+          - kube_context | length > 0
+          - expected_image is search('@sha256:[0-9a-f]{64}$')
+        fail_msg: Live read requires explicit context and expected digest.
+      when: run_mode == 'read'
+    - name: Collect and assess live API evidence
+      when: run_mode == 'read'
+      block:
+        - name: Read Deployment
+          kubernetes.core.k8s_info:
+            kubeconfig: "{{ kubeconfig_path }}"
+            context: "{{ kube_context }}"
+            validate_certs: true
+            api_version: apps/v1
+            kind: Deployment
+            namespace: "{{ target_namespace }}"
+            name: "{{ deployment_name }}"
+          register: deploy
+          no_log: true
+        - name: Read Service
+          kubernetes.core.k8s_info:
+            kubeconfig: "{{ kubeconfig_path }}"
+            context: "{{ kube_context }}"
+            validate_certs: true
+            api_version: v1
+            kind: Service
+            namespace: "{{ target_namespace }}"
+            name: "{{ service_name }}"
+          register: svc
+          no_log: true
+        - name: Read selected EndpointSlices
+          kubernetes.core.k8s_info:
+            kubeconfig: "{{ kubeconfig_path }}"
+            context: "{{ kube_context }}"
+            validate_certs: true
+            api_version: discovery.k8s.io/v1
+            kind: EndpointSlice
+            namespace: "{{ target_namespace }}"
+            label_selectors:
+              - "kubernetes.io/service-name={{ service_name }}"
+          register: slices
+          no_log: true
+        - name: Assert required objects exist
+          ansible.builtin.assert:
+            that:
+              - deploy.resources | length == 1
+              - svc.resources | length == 1
+              - slices.resources | length > 0
+            fail_msg: Required objects missing.
+        - name: Assess deployment and service
+          ansible.builtin.assert:
+            that:
+              - deploy.resources[0].status.observedGeneration | default(0) | int == deploy.resources[0].metadata.generation | int
+              - deploy.resources[0].status.availableReplicas | default(0) | int >= minimum_replicas
+              - deploy.resources[0].spec.template.spec.containers | selectattr('name','equalto',container_name) | map(attribute='image') | list == [expected_image]
+              - not (svc.resources[0].spec.publishNotReadyAddresses | default(false))
+              - svc.resources[0].spec.type != 'ExternalName'
+            fail_msg: Deployment baseline or Service is not acceptable.
+        - name: Initialize endpoint count
+          ansible.builtin.set_fact:
+            ready_count: 0
+        - name: Count ready nonterminating endpoint records
+          ansible.builtin.set_fact:
+            ready_count: "{{ ready_count | int + 1 }}"
+          loop: "{{ slices.resources | map(attribute='endpoints') | flatten }}"
+          when:
+            - item.conditions.ready | default(false)
+            - not (item.conditions.terminating | default(false))
+          no_log: true
+        - name: Require at least one ready endpoint
+          ansible.builtin.assert:
+            that: ready_count | int > 0
+            fail_msg: No ready endpoint evidence.
+      rescue:
+        - name: Report bounded failure
+          ansible.builtin.fail:
+            msg: Health validation failed. Review deployment events, permissions and service path before proceeding.

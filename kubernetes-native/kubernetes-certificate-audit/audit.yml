@@ -1,0 +1,44 @@
+---
+- name: Audit explicitly approved Kubernetes TLS endpoint
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  vars:
+    run_mode: render
+    endpoint: 192.0.2.20
+    servername: web.example.com
+    endpoint_port: 443
+    minimum_days: 30
+    confirm_endpoint: ""
+  tasks:
+    - name: Validate endpoint scope
+      ansible.builtin.assert:
+        that:
+          - run_mode in ['render','read']
+          - endpoint is match('^[A-Za-z0-9.:-]+$')
+          - servername is match('^[A-Za-z0-9.-]+$')
+          - endpoint_port is integer and endpoint_port >= 1 and endpoint_port <= 65535
+          - minimum_days is integer and minimum_days >= 1 and minimum_days <= 365
+          - run_mode != 'read' or confirm_endpoint == endpoint
+        fail_msg: Invalid or unconfirmed TLS endpoint.
+    - name: Render audit without networking
+      ansible.builtin.debug:
+        msg: "Would verify certificate chain, hostname and expiry for approved TLS endpoint."
+      when: run_mode == 'render'
+    - name: Perform authorized TLS audit
+      ansible.builtin.command:
+        argv: [python3,"{{ playbook_dir }}/audit_tls.py",--endpoint,"{{ endpoint }}",--servername,"{{ servername }}",--port,"{{ endpoint_port | string }}",--minimum-days,"{{ minimum_days | string }}"]
+      register: result
+      changed_when: false
+      failed_when: result.rc not in [0,1,2]
+      when: run_mode == 'read'
+    - name: Print safe certificate status
+      ansible.builtin.debug:
+        msg: "{{ result.stdout | from_json }}"
+      when: run_mode == 'read'
+    - name: Require certificate validation and expiry threshold
+      ansible.builtin.assert:
+        that: result.rc == 0
+        fail_msg: Certificate audit failed or is below the expiry threshold.
+      when: run_mode == 'read'
