@@ -1,0 +1,42 @@
+---
+# Review equivalent route exchange evidence; local mock evidence only.
+- name: Review equivalent route exchange evidence
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  tasks:
+    - name: Require evidence object
+      ansible.builtin.assert:
+        that:
+          - evidence is defined
+          - evidence is mapping
+        fail_msg: Evidence must be a mapping.
+        quiet: true
+    # Reject missing or malformed evidence before comparison.
+    - name: Validate missing_routes
+      ansible.builtin.assert:
+        that:
+          - "'missing_routes' in evidence"
+          - "evidence['missing_routes'] is number and evidence['missing_routes'] is not boolean and evidence['missing_routes'] >= 0"
+          - "evidence['missing_routes'] == 0"
+        quiet: true
+        fail_msg: missing_routes is missing, invalid or outside the lab threshold.
+    # Reject missing or malformed evidence before comparison.
+    - name: Validate conflicting_routes
+      ansible.builtin.assert:
+        that:
+          - "'conflicting_routes' in evidence"
+          - "evidence['conflicting_routes'] is number and evidence['conflicting_routes'] is not boolean and evidence['conflicting_routes'] >= 0"
+          - "evidence['conflicting_routes'] == 0"
+        quiet: true
+        fail_msg: conflicting_routes is missing, invalid or outside the lab threshold.
+    # Reject missing or malformed evidence before comparison.
+    - name: Validate approved_transit_only
+      ansible.builtin.assert:
+        that:
+          - "'approved_transit_only' in evidence"
+          - "evidence['approved_transit_only'] is boolean"
+          - "evidence['approved_transit_only'] == true"
+        quiet: true
+        fail_msg: approved_transit_only is missing, invalid or outside the lab threshold.

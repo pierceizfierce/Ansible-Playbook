@@ -1,0 +1,42 @@
+---
+# Compare path MTU evidence against policy; local mock evidence only.
+- name: Compare path MTU evidence against policy
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  tasks:
+    - name: Require evidence object
+      ansible.builtin.assert:
+        that:
+          - evidence is defined
+          - evidence is mapping
+        fail_msg: Evidence must be a mapping.
+        quiet: true
+    # Reject missing or malformed evidence before comparison.
+    - name: Validate path_mtu_bytes
+      ansible.builtin.assert:
+        that:
+          - "'path_mtu_bytes' in evidence"
+          - "evidence['path_mtu_bytes'] is number and evidence['path_mtu_bytes'] is not boolean and evidence['path_mtu_bytes'] >= 0"
+          - "evidence['path_mtu_bytes'] >= 1400"
+        quiet: true
+        fail_msg: path_mtu_bytes is missing, invalid or outside the lab threshold.
+    # Reject missing or malformed evidence before comparison.
+    - name: Validate fragmentation_drops
+      ansible.builtin.assert:
+        that:
+          - "'fragmentation_drops' in evidence"
+          - "evidence['fragmentation_drops'] is number and evidence['fragmentation_drops'] is not boolean and evidence['fragmentation_drops'] >= 0"
+          - "evidence['fragmentation_drops'] == 0"
+        quiet: true
+        fail_msg: fragmentation_drops is missing, invalid or outside the lab threshold.
+    # Reject missing or malformed evidence before comparison.
+    - name: Validate icmp_feedback_available
+      ansible.builtin.assert:
+        that:
+          - "'icmp_feedback_available' in evidence"
+          - "evidence['icmp_feedback_available'] is boolean"
+          - "evidence['icmp_feedback_available'] == true"
+        quiet: true
+        fail_msg: icmp_feedback_available is missing, invalid or outside the lab threshold.

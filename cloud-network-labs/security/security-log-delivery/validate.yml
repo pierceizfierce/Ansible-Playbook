@@ -1,0 +1,42 @@
+---
+# Check delivery and observability readiness; local mock evidence only.
+- name: Check delivery and observability readiness
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  tasks:
+    - name: Require evidence object
+      ansible.builtin.assert:
+        that:
+          - evidence is defined
+          - evidence is mapping
+        fail_msg: Evidence must be a mapping.
+        quiet: true
+    # Reject missing or malformed evidence before comparison.
+    - name: Validate delivery_lag_seconds
+      ansible.builtin.assert:
+        that:
+          - "'delivery_lag_seconds' in evidence"
+          - "evidence['delivery_lag_seconds'] is number and evidence['delivery_lag_seconds'] is not boolean and evidence['delivery_lag_seconds'] >= 0"
+          - "evidence['delivery_lag_seconds'] <= 120"
+        quiet: true
+        fail_msg: delivery_lag_seconds is missing, invalid or outside the lab threshold.
+    # Reject missing or malformed evidence before comparison.
+    - name: Validate dropped_events
+      ansible.builtin.assert:
+        that:
+          - "'dropped_events' in evidence"
+          - "evidence['dropped_events'] is number and evidence['dropped_events'] is not boolean and evidence['dropped_events'] >= 0"
+          - "evidence['dropped_events'] == 0"
+        quiet: true
+        fail_msg: dropped_events is missing, invalid or outside the lab threshold.
+    # Reject missing or malformed evidence before comparison.
+    - name: Validate encrypted_transport
+      ansible.builtin.assert:
+        that:
+          - "'encrypted_transport' in evidence"
+          - "evidence['encrypted_transport'] is boolean"
+          - "evidence['encrypted_transport'] == true"
+        quiet: true
+        fail_msg: encrypted_transport is missing, invalid or outside the lab threshold.

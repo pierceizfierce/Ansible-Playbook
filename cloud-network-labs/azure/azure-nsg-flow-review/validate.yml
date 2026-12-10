@@ -1,0 +1,42 @@
+---
+# Review normalized NSG policy exposure; local mock evidence only.
+- name: Review normalized NSG policy exposure
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  tasks:
+    - name: Require evidence object
+      ansible.builtin.assert:
+        that:
+          - evidence is defined
+          - evidence is mapping
+        fail_msg: Evidence must be a mapping.
+        quiet: true
+    # Reject missing or malformed evidence before comparison.
+    - name: Validate public_admin_rules
+      ansible.builtin.assert:
+        that:
+          - "'public_admin_rules' in evidence"
+          - "evidence['public_admin_rules'] is number and evidence['public_admin_rules'] is not boolean and evidence['public_admin_rules'] >= 0"
+          - "evidence['public_admin_rules'] == 0"
+        quiet: true
+        fail_msg: public_admin_rules is missing, invalid or outside the lab threshold.
+    # Reject missing or malformed evidence before comparison.
+    - name: Validate unapproved_ingress_rules
+      ansible.builtin.assert:
+        that:
+          - "'unapproved_ingress_rules' in evidence"
+          - "evidence['unapproved_ingress_rules'] is number and evidence['unapproved_ingress_rules'] is not boolean and evidence['unapproved_ingress_rules'] >= 0"
+          - "evidence['unapproved_ingress_rules'] == 0"
+        quiet: true
+        fail_msg: unapproved_ingress_rules is missing, invalid or outside the lab threshold.
+    # Reject missing or malformed evidence before comparison.
+    - name: Validate review_complete
+      ansible.builtin.assert:
+        that:
+          - "'review_complete' in evidence"
+          - "evidence['review_complete'] is boolean"
+          - "evidence['review_complete'] == true"
+        quiet: true
+        fail_msg: review_complete is missing, invalid or outside the lab threshold.

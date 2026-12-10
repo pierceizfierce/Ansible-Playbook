@@ -1,0 +1,42 @@
+---
+# Assess private connectivity failover evidence; local mock evidence only.
+- name: Assess private connectivity failover evidence
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  tasks:
+    - name: Require evidence object
+      ansible.builtin.assert:
+        that:
+          - evidence is defined
+          - evidence is mapping
+        fail_msg: Evidence must be a mapping.
+        quiet: true
+    # Reject missing or malformed evidence before comparison.
+    - name: Validate active_paths
+      ansible.builtin.assert:
+        that:
+          - "'active_paths' in evidence"
+          - "evidence['active_paths'] is number and evidence['active_paths'] is not boolean and evidence['active_paths'] >= 0"
+          - "evidence['active_paths'] >= 2"
+        quiet: true
+        fail_msg: active_paths is missing, invalid or outside the lab threshold.
+    # Reject missing or malformed evidence before comparison.
+    - name: Validate bgp_established
+      ansible.builtin.assert:
+        that:
+          - "'bgp_established' in evidence"
+          - "evidence['bgp_established'] is boolean"
+          - "evidence['bgp_established'] == true"
+        quiet: true
+        fail_msg: bgp_established is missing, invalid or outside the lab threshold.
+    # Reject missing or malformed evidence before comparison.
+    - name: Validate peak_utilization_pct
+      ansible.builtin.assert:
+        that:
+          - "'peak_utilization_pct' in evidence"
+          - "evidence['peak_utilization_pct'] is number and evidence['peak_utilization_pct'] is not boolean and evidence['peak_utilization_pct'] >= 0"
+          - "evidence['peak_utilization_pct'] <= 75"
+        quiet: true
+        fail_msg: peak_utilization_pct is missing, invalid or outside the lab threshold.

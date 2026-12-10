@@ -1,0 +1,42 @@
+---
+# Review outbound security exceptions; local mock evidence only.
+- name: Review outbound security exceptions
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  tasks:
+    - name: Require evidence object
+      ansible.builtin.assert:
+        that:
+          - evidence is defined
+          - evidence is mapping
+        fail_msg: Evidence must be a mapping.
+        quiet: true
+    # Reject missing or malformed evidence before comparison.
+    - name: Validate unapproved_destinations
+      ansible.builtin.assert:
+        that:
+          - "'unapproved_destinations' in evidence"
+          - "evidence['unapproved_destinations'] is number and evidence['unapproved_destinations'] is not boolean and evidence['unapproved_destinations'] >= 0"
+          - "evidence['unapproved_destinations'] == 0"
+        quiet: true
+        fail_msg: unapproved_destinations is missing, invalid or outside the lab threshold.
+    # Reject missing or malformed evidence before comparison.
+    - name: Validate egress_logging
+      ansible.builtin.assert:
+        that:
+          - "'egress_logging' in evidence"
+          - "evidence['egress_logging'] is boolean"
+          - "evidence['egress_logging'] == true"
+        quiet: true
+        fail_msg: egress_logging is missing, invalid or outside the lab threshold.
+    # Reject missing or malformed evidence before comparison.
+    - name: Validate unrestricted_rules
+      ansible.builtin.assert:
+        that:
+          - "'unrestricted_rules' in evidence"
+          - "evidence['unrestricted_rules'] is number and evidence['unrestricted_rules'] is not boolean and evidence['unrestricted_rules'] >= 0"
+          - "evidence['unrestricted_rules'] == 0"
+        quiet: true
+        fail_msg: unrestricted_rules is missing, invalid or outside the lab threshold.

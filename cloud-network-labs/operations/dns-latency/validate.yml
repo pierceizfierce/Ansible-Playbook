@@ -1,0 +1,42 @@
+---
+# Review name resolution observations; local mock evidence only.
+- name: Review name resolution observations
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  tasks:
+    - name: Require evidence object
+      ansible.builtin.assert:
+        that:
+          - evidence is defined
+          - evidence is mapping
+        fail_msg: Evidence must be a mapping.
+        quiet: true
+    # Reject missing or malformed evidence before comparison.
+    - name: Validate p95_latency_ms
+      ansible.builtin.assert:
+        that:
+          - "'p95_latency_ms' in evidence"
+          - "evidence['p95_latency_ms'] is number and evidence['p95_latency_ms'] is not boolean and evidence['p95_latency_ms'] >= 0"
+          - "evidence['p95_latency_ms'] <= 100"
+        quiet: true
+        fail_msg: p95_latency_ms is missing, invalid or outside the lab threshold.
+    # Reject missing or malformed evidence before comparison.
+    - name: Validate timeout_count
+      ansible.builtin.assert:
+        that:
+          - "'timeout_count' in evidence"
+          - "evidence['timeout_count'] is number and evidence['timeout_count'] is not boolean and evidence['timeout_count'] >= 0"
+          - "evidence['timeout_count'] == 0"
+        quiet: true
+        fail_msg: timeout_count is missing, invalid or outside the lab threshold.
+    # Reject missing or malformed evidence before comparison.
+    - name: Validate expected_answers_match
+      ansible.builtin.assert:
+        that:
+          - "'expected_answers_match' in evidence"
+          - "evidence['expected_answers_match'] is boolean"
+          - "evidence['expected_answers_match'] == true"
+        quiet: true
+        fail_msg: expected_answers_match is missing, invalid or outside the lab threshold.

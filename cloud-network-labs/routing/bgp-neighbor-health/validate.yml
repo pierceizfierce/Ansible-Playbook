@@ -1,0 +1,42 @@
+---
+# Validate routing adjacency readiness; local mock evidence only.
+- name: Validate routing adjacency readiness
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  tasks:
+    - name: Require evidence object
+      ansible.builtin.assert:
+        that:
+          - evidence is defined
+          - evidence is mapping
+        fail_msg: Evidence must be a mapping.
+        quiet: true
+    # Reject missing or malformed evidence before comparison.
+    - name: Validate established_peers
+      ansible.builtin.assert:
+        that:
+          - "'established_peers' in evidence"
+          - "evidence['established_peers'] is number and evidence['established_peers'] is not boolean and evidence['established_peers'] >= 0"
+          - "evidence['established_peers'] >= 2"
+        quiet: true
+        fail_msg: established_peers is missing, invalid or outside the lab threshold.
+    # Reject missing or malformed evidence before comparison.
+    - name: Validate flaps
+      ansible.builtin.assert:
+        that:
+          - "'flaps' in evidence"
+          - "evidence['flaps'] is number and evidence['flaps'] is not boolean and evidence['flaps'] >= 0"
+          - "evidence['flaps'] <= 0"
+        quiet: true
+        fail_msg: flaps is missing, invalid or outside the lab threshold.
+    # Reject missing or malformed evidence before comparison.
+    - name: Validate accepted_prefixes
+      ansible.builtin.assert:
+        that:
+          - "'accepted_prefixes' in evidence"
+          - "evidence['accepted_prefixes'] is number and evidence['accepted_prefixes'] is not boolean and evidence['accepted_prefixes'] >= 0"
+          - "evidence['accepted_prefixes'] >= 1"
+        quiet: true
+        fail_msg: accepted_prefixes is missing, invalid or outside the lab threshold.

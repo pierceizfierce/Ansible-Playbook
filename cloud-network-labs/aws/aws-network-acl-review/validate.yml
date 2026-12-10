@@ -1,0 +1,42 @@
+---
+# Review stateless ACL path evidence; local mock evidence only.
+- name: Review stateless ACL path evidence
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  tasks:
+    - name: Require evidence object
+      ansible.builtin.assert:
+        that:
+          - evidence is defined
+          - evidence is mapping
+        fail_msg: Evidence must be a mapping.
+        quiet: true
+    # Reject missing or malformed evidence before comparison.
+    - name: Validate missing_return_rules
+      ansible.builtin.assert:
+        that:
+          - "'missing_return_rules' in evidence"
+          - "evidence['missing_return_rules'] is number and evidence['missing_return_rules'] is not boolean and evidence['missing_return_rules'] >= 0"
+          - "evidence['missing_return_rules'] == 0"
+        quiet: true
+        fail_msg: missing_return_rules is missing, invalid or outside the lab threshold.
+    # Reject missing or malformed evidence before comparison.
+    - name: Validate unexpected_allow_count
+      ansible.builtin.assert:
+        that:
+          - "'unexpected_allow_count' in evidence"
+          - "evidence['unexpected_allow_count'] is number and evidence['unexpected_allow_count'] is not boolean and evidence['unexpected_allow_count'] >= 0"
+          - "evidence['unexpected_allow_count'] == 0"
+        quiet: true
+        fail_msg: unexpected_allow_count is missing, invalid or outside the lab threshold.
+    # Reject missing or malformed evidence before comparison.
+    - name: Validate rule_order_verified
+      ansible.builtin.assert:
+        that:
+          - "'rule_order_verified' in evidence"
+          - "evidence['rule_order_verified'] is boolean"
+          - "evidence['rule_order_verified'] == true"
+        quiet: true
+        fail_msg: rule_order_verified is missing, invalid or outside the lab threshold.

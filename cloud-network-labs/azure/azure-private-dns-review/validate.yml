@@ -1,0 +1,42 @@
+---
+# Assess private zone resolution evidence; local mock evidence only.
+- name: Assess private zone resolution evidence
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  tasks:
+    - name: Require evidence object
+      ansible.builtin.assert:
+        that:
+          - evidence is defined
+          - evidence is mapping
+        fail_msg: Evidence must be a mapping.
+        quiet: true
+    # Reject missing or malformed evidence before comparison.
+    - name: Validate unlinked_vnets
+      ansible.builtin.assert:
+        that:
+          - "'unlinked_vnets' in evidence"
+          - "evidence['unlinked_vnets'] is number and evidence['unlinked_vnets'] is not boolean and evidence['unlinked_vnets'] >= 0"
+          - "evidence['unlinked_vnets'] == 0"
+        quiet: true
+        fail_msg: unlinked_vnets is missing, invalid or outside the lab threshold.
+    # Reject missing or malformed evidence before comparison.
+    - name: Validate wrong_answers
+      ansible.builtin.assert:
+        that:
+          - "'wrong_answers' in evidence"
+          - "evidence['wrong_answers'] is number and evidence['wrong_answers'] is not boolean and evidence['wrong_answers'] >= 0"
+          - "evidence['wrong_answers'] == 0"
+        quiet: true
+        fail_msg: wrong_answers is missing, invalid or outside the lab threshold.
+    # Reject missing or malformed evidence before comparison.
+    - name: Validate private_resolution
+      ansible.builtin.assert:
+        that:
+          - "'private_resolution' in evidence"
+          - "evidence['private_resolution'] is boolean"
+          - "evidence['private_resolution'] == true"
+        quiet: true
+        fail_msg: private_resolution is missing, invalid or outside the lab threshold.

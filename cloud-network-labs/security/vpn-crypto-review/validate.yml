@@ -1,0 +1,42 @@
+---
+# Audit negotiated tunnel security evidence; local mock evidence only.
+- name: Audit negotiated tunnel security evidence
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  tasks:
+    - name: Require evidence object
+      ansible.builtin.assert:
+        that:
+          - evidence is defined
+          - evidence is mapping
+        fail_msg: Evidence must be a mapping.
+        quiet: true
+    # Reject missing or malformed evidence before comparison.
+    - name: Validate approved_cipher
+      ansible.builtin.assert:
+        that:
+          - "'approved_cipher' in evidence"
+          - "evidence['approved_cipher'] is boolean"
+          - "evidence['approved_cipher'] == true"
+        quiet: true
+        fail_msg: approved_cipher is missing, invalid or outside the lab threshold.
+    # Reject missing or malformed evidence before comparison.
+    - name: Validate approved_integrity
+      ansible.builtin.assert:
+        that:
+          - "'approved_integrity' in evidence"
+          - "evidence['approved_integrity'] is boolean"
+          - "evidence['approved_integrity'] == true"
+        quiet: true
+        fail_msg: approved_integrity is missing, invalid or outside the lab threshold.
+    # Reject missing or malformed evidence before comparison.
+    - name: Validate rekey_failures
+      ansible.builtin.assert:
+        that:
+          - "'rekey_failures' in evidence"
+          - "evidence['rekey_failures'] is number and evidence['rekey_failures'] is not boolean and evidence['rekey_failures'] >= 0"
+          - "evidence['rekey_failures'] == 0"
+        quiet: true
+        fail_msg: rekey_failures is missing, invalid or outside the lab threshold.

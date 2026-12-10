@@ -1,0 +1,42 @@
+---
+# Assess gateway tunnel health and failover; local mock evidence only.
+- name: Assess gateway tunnel health and failover
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  tasks:
+    - name: Require evidence object
+      ansible.builtin.assert:
+        that:
+          - evidence is defined
+          - evidence is mapping
+        fail_msg: Evidence must be a mapping.
+        quiet: true
+    # Reject missing or malformed evidence before comparison.
+    - name: Validate active_tunnels
+      ansible.builtin.assert:
+        that:
+          - "'active_tunnels' in evidence"
+          - "evidence['active_tunnels'] is number and evidence['active_tunnels'] is not boolean and evidence['active_tunnels'] >= 0"
+          - "evidence['active_tunnels'] >= 2"
+        quiet: true
+        fail_msg: active_tunnels is missing, invalid or outside the lab threshold.
+    # Reject missing or malformed evidence before comparison.
+    - name: Validate packet_loss_pct
+      ansible.builtin.assert:
+        that:
+          - "'packet_loss_pct' in evidence"
+          - "evidence['packet_loss_pct'] is number and evidence['packet_loss_pct'] is not boolean and evidence['packet_loss_pct'] >= 0"
+          - "evidence['packet_loss_pct'] <= 1"
+        quiet: true
+        fail_msg: packet_loss_pct is missing, invalid or outside the lab threshold.
+    # Reject missing or malformed evidence before comparison.
+    - name: Validate route_failover_verified
+      ansible.builtin.assert:
+        that:
+          - "'route_failover_verified' in evidence"
+          - "evidence['route_failover_verified'] is boolean"
+          - "evidence['route_failover_verified'] == true"
+        quiet: true
+        fail_msg: route_failover_verified is missing, invalid or outside the lab threshold.
