@@ -1,0 +1,90 @@
+---
+# Only non-secret, typed app settings are accepted; never use this for credentials.
+- name: Reconcile a non-secret Kubernetes ConfigMap
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  vars:
+    run_mode: render
+    target_namespace: atlas-demo
+    config_name: atlas-app-settings
+    log_level: INFO
+    feature_enabled: false
+    timeout_seconds: 30
+    kubeconfig_path: ""
+    kube_context: ""
+    confirm_context: ""
+  tasks:
+    - name: Validate approved configuration keys and bounds
+      ansible.builtin.assert:
+        that:
+          - run_mode in ['render', 'check', 'apply']
+          - target_namespace is match('^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$')
+          - target_namespace != 'default' and not target_namespace.startswith('kube-')
+          - config_name is match('^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$')
+          - log_level in ['DEBUG','INFO','WARNING','ERROR']
+          - feature_enabled is boolean
+          - timeout_seconds is integer and timeout_seconds >= 1 and timeout_seconds <= 120
+        fail_msg: Invalid namespace or non-secret configuration value.
+    - name: Gate live access and prevent accidental write
+      ansible.builtin.assert:
+        that:
+          - kubeconfig_path | length > 0
+          - kube_context | length > 0
+          - run_mode != 'check' or ansible_check_mode
+          - run_mode != 'apply' or (confirm_context == kube_context and not ansible_check_mode)
+        fail_msg: Live access requires explicit trusted context and apply confirmation.
+      when: run_mode != 'render'
+    - name: Convert non-secret settings to ConfigMap string values
+      ansible.builtin.set_fact:
+        config_definition:
+          apiVersion: v1
+          kind: ConfigMap
+          metadata:
+            name: "{{ config_name }}"
+            namespace: "{{ target_namespace }}"
+            labels: {managed-by: atlas-lab}
+          data:
+            LOG_LEVEL: "{{ log_level }}"
+            FEATURE_ENABLED: "{{ feature_enabled | ternary('true','false') }}"
+            TIMEOUT_SECONDS: "{{ timeout_seconds | string }}"
+    - name: Render non-secret settings locally
+      ansible.builtin.debug:
+        var: config_definition
+      when: run_mode == 'render'
+    - name: Reconcile the explicitly named ConfigMap
+      when: run_mode != 'render'
+      block:
+        - name: Inspect existing ConfigMap ownership
+          kubernetes.core.k8s_info:
+            kubeconfig: "{{ kubeconfig_path }}"
+            context: "{{ kube_context }}"
+            validate_certs: true
+            api_version: v1
+            kind: ConfigMap
+            namespace: "{{ target_namespace }}"
+            name: "{{ config_name }}"
+          register: existing_config
+          no_log: true
+        - name: Refuse writing an unrelated ConfigMap
+          ansible.builtin.assert:
+            that:
+              - existing_config.resources | length == 0 or (existing_config.resources[0].metadata.labels | default({})).get('managed-by') == 'atlas-lab'
+            fail_msg: Existing ConfigMap is not owned by this lab.
+        - name: Apply or preview settings without forcing ownership conflicts
+          kubernetes.core.k8s:
+            kubeconfig: "{{ kubeconfig_path }}"
+            context: "{{ kube_context }}"
+            validate_certs: true
+            definition: "{{ config_definition }}"
+            state: present
+            apply: true
+            server_side_apply:
+              field_manager: atlas-config
+              force_conflicts: false
+          no_log: true
+      rescue:
+        - name: Report safe failure
+          ansible.builtin.fail:
+            msg: ConfigMap reconciliation failed. Review ownership, RBAC and admission; application restart is not automatic.

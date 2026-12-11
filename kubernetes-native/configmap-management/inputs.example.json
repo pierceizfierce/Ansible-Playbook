@@ -1,0 +1,8 @@
+{
+  "run_mode": "render",
+  "target_namespace": "atlas-demo",
+  "config_name": "atlas-app-settings",
+  "log_level": "INFO",
+  "feature_enabled": false,
+  "timeout_seconds": 30
+}

@@ -1,0 +1,26 @@
+# Comment-only YAML option reference; not a runnable playbook.
+ # The moduleâ€™s official docs define conflicts, defaults and examples.
+# ansible.builtin.assert:
+#   fail_msg:  # str; required=no ; default="not specified"; choices=[]
+#   quiet:  # bool; required=no ; default=false; choices=[]
+#   success_msg:  # str; required=no ; default="not specified"; choices=[]
+#   that:  # list; required=yes ; default="not specified"; choices=[]
+# ansible.builtin.debug:
+#   msg:  # str; required=no ; default="Hello world!"; choices=[]
+#   var:  # str; required=no ; default="not specified"; choices=[]
+#   verbosity:  # int; required=no ; default=0; choices=[]
+# ansible.builtin.fail:
+#   msg:  # str; required=no ; default="Failed as requested from task"; choices=[]
+# community.general.nsupdate:
+#   key_algorithm:  # str; required=no ; default="hmac-md5"; choices=["HMAC-MD5.SIG-ALG.REG.INT","hmac-md5","hmac-sha1","hmac-sha224","hmac-sha256","hmac-sha384","hmac-sha512"]
+#   key_name:  # str; required=no ; default="not specified"; choices=[]
+#   key_secret:  # str; required=no ; default="not specified"; choices=[]
+#   port:  # int; required=no ; default=53; choices=[]
+#   protocol:  # str; required=no ; default="tcp"; choices=["tcp","udp"]
+#   record:  # str; required=yes ; default="not specified"; choices=[]
+#   server:  # str; required=yes ; default="not specified"; choices=[]
+#   state:  # str; required=no ; default="present"; choices=["present","absent"]
+#   ttl:  # int; required=no ; default=3600; choices=[]
+#   type:  # str; required=no ; default="A"; choices=[]
+#   value:  # list; required=no ; default="not specified"; choices=[]
+#   zone:  # str; required=no ; default="not specified"; choices=[]

@@ -1,0 +1,58 @@
+---
+- name: Manage approved RFC2136 DNS A record
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    mode: render
+    confirm_live: false
+    record_change_reviewed: false
+    dns_server: 192.0.2.53
+    dns_zone: lab.example.
+    record_name: app.lab.example.
+    record_ipv4: 10.60.10.25
+    ttl: 300
+    tsig_key_name: atlas-ddns-key.
+  tasks:
+    - name: Validate explicit scoped update and approval
+      ansible.builtin.assert:
+        that:
+          - mode in ['render','apply']
+          - mode == 'render' or (confirm_live is sameas true and record_change_reviewed is sameas true and not ansible_check_mode)
+          - dns_server is match('^[0-9]{1,3}(\.[0-9]{1,3}){3}$')
+          - dns_server.split('.') | map('int') | max <= 255
+          - dns_zone is match('^[A-Za-z0-9.-]+\.$')
+          - record_name is match('^[A-Za-z0-9.-]+\.$')
+          - record_name.endswith('.' + dns_zone)
+          - record_ipv4 is match('^[0-9]{1,3}(\.[0-9]{1,3}){3}$')
+          - record_ipv4.split('.') | map('int') | max <= 255
+          - tsig_key_name is match('^[A-Za-z0-9.-]+\.$')
+          - ttl is integer and ttl >= 60 and ttl <= 86400
+    - name: Apply approved A record through authenticated dynamic update
+      when: mode == 'apply'
+      block:
+        - name: Require external TSIG credential
+          ansible.builtin.assert:
+            that: lookup('ansible.builtin.env','ATLAS_DNS_TSIG') | length > 0
+          no_log: true
+        - name: Ensure one approved A RRset with explicit TTL
+          community.general.nsupdate:
+            server: "{{ dns_server }}"
+            zone: "{{ dns_zone }}"
+            record: "{{ record_name }}"
+            type: A
+            value: ["{{ record_ipv4 }}"]
+            ttl: "{{ ttl }}"
+            key_name: "{{ tsig_key_name }}"
+            key_secret: "{{ lookup('ansible.builtin.env','ATLAS_DNS_TSIG') }}"
+            key_algorithm: hmac-sha256
+            protocol: tcp
+            state: present
+          no_log: true
+      rescue:
+        - name: Stop for independent DNS validation
+          ansible.builtin.fail:
+            msg: DNS update failed; inspect authoritative DNS, TSIG permission, and actual RRset before retry or rollback.
+    - name: Report mode without secret or record data
+      ansible.builtin.debug:
+        msg: "Mode={{ mode }}; render makes no request. Validate authoritative and recursive answers separately after apply."

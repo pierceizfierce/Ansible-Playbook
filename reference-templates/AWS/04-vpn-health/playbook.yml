@@ -1,0 +1,81 @@
+---
+- name: AWS vpn-health (read-only)
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    # Mock uses representative failing and passing records without API calls.
+    mode: mock
+    confirm_live: false
+    aws_profile: atlas-lab-readonly
+    aws_region: us-east-1
+    vpn_connection_id: vpn-0123456789abcdef0
+    mock_response: '[{"status": "UP"}, {"status": "DOWN"}]'
+  tasks:
+    - name: Validate execution mode and scope
+      ansible.builtin.assert:
+        that:
+          - mode in ['mock', 'read']
+          - mode == 'mock' or (confirm_live is sameas true and not ansible_check_mode)
+          - aws_profile is match('^[A-Za-z0-9_-]+$')
+          - aws_region is match('^[a-z]{2}(-[a-z]+)+-[0-9]+$')
+          - vpn_connection_id is match('^(vpn-)[0-9a-f]{8,17}$')
+    - name: Read provider data only with explicit approval
+      when: mode == 'read'
+      block:
+        - name: Invoke read-only native CLI
+          ansible.builtin.command:
+            argv:
+              - "aws"
+              - "ec2"
+              - "describe-vpn-connections"
+              - "--profile"
+              - "{{ aws_profile }}"
+              - "--region"
+              - "{{ aws_region }}"
+              - "--vpn-connection-ids"
+              - "{{ vpn_connection_id }}"
+              - "--output"
+              - "json"
+              - "--no-cli-pager"
+              - "--query"
+              - "VpnConnections[].VgwTelemetry[].{status:Status}"
+          register: raw
+          changed_when: false
+          timeout: 60
+          no_log: true
+        - name: Parse projected data
+          ansible.builtin.set_fact:
+            records: "{{ raw.stdout | from_json }}"
+          no_log: true
+      rescue:
+        - name: Return a sanitized error
+          ansible.builtin.fail:
+            msg: Read failed; verify identity, scope, API permissions, and connectivity.
+    - name: Load offline fixture
+      ansible.builtin.set_fact:
+        records: "{{ mock_response | from_json }}"
+      when: mode == 'mock'
+    - name: Verify a list response before evaluation
+      ansible.builtin.assert:
+        that:
+          - records is sequence
+          - records is not string
+          - records is not mapping
+    - name: Initialize finding counter
+      ansible.builtin.set_fact:
+        findings: 0
+    - name: Evaluate records without revealing individual resource IDs
+      ansible.builtin.set_fact:
+        findings: "{{ findings | int + 1 }}"
+      loop: "{{ records }}"
+      when: >-
+        (item.status | default('UNKNOWN')) != 'UP'
+      no_log: true
+    - name: Verify representative mock data detects exactly one finding
+      ansible.builtin.assert:
+        that: findings | int == 1
+      when: mode == 'mock'
+    - name: Report sanitized aggregate counts
+      ansible.builtin.debug:
+        msg: "Mode={{ mode }}; records={{ records | length }}; flagged={{ findings }}. Empty or partial results are inconclusive."

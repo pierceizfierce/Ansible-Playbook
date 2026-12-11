@@ -1,0 +1,14 @@
+---
+collections:
+  - name: ansible.netcommon
+    version: "8.2.0"
+  - name: ansible.utils
+    version: "6.0.0"
+  - name: cisco.ios
+    version: "11.1.1"
+  - name: community.general
+    version: "12.1.0"
+  - name: community.vmware
+    version: "6.1.0"
+  - name: vmware.vmware
+    version: "2.6.0"

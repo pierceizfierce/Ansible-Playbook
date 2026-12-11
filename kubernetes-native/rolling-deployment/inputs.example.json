@@ -1,0 +1,8 @@
+{
+  "run_mode": "render",
+  "target_namespace": "atlas-demo",
+  "deployment_name": "web",
+  "container_name": "web",
+  "expected_current_image": "registry.example.invalid/team/web:v1",
+  "new_image": "registry.example.invalid/team/web:v2"
+}

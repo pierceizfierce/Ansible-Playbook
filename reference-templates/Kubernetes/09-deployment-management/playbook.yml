@@ -1,0 +1,51 @@
+---
+- name: Guarded Kubernetes deployment scaling
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    # Render only, then server dry run, then an explicitly authorized scale.
+    mode: render
+    confirm_live: false
+    kubeconfig: /home/atlas/.kube/lab-config
+    kube_context: atlas-lab
+    kube_namespace: atlas-lab
+    deployment: atlas-app
+    current_replicas: 2
+    desired_replicas: 3
+  tasks:
+    - name: Validate context, namespace, deployment and bounded scale
+      ansible.builtin.assert:
+        that:
+          - mode in ['render','plan','apply']
+          - mode == 'render' or (confirm_live is sameas true and not ansible_check_mode)
+          - kubeconfig is match('^/')
+          - kube_context | length > 0
+          - kube_namespace is match('^[a-z0-9]([-a-z0-9]*[a-z0-9])?$')
+          - deployment is match('^[a-z0-9]([-a-z0-9]*[a-z0-9])?$')
+          - current_replicas is integer and current_replicas >= 1 and current_replicas <= 10
+          - desired_replicas is integer and desired_replicas >= 1 and desired_replicas <= 10
+    - name: Render requested scale without API calls
+      ansible.builtin.debug:
+        msg: "Mode={{ mode }}; current={{ current_replicas }}; desired={{ desired_replicas }}"
+      when: mode == 'render'
+    - name: Perform reviewed plan or apply
+      when: mode != 'render'
+      block:
+        - name: Scale only if the current replica count still matches
+          ansible.builtin.command:
+            argv: [kubectl, "--kubeconfig", "{{ kubeconfig }}", "--context", "{{ kube_context }}", "--namespace", "{{ kube_namespace }}", "--request-timeout=20s", scale, "deployment/{{ deployment }}", "--current-replicas={{ current_replicas }}", "--replicas={{ desired_replicas }}", "--dry-run={{ 'server' if mode == 'plan' else 'none' }}"]
+          timeout: 30
+          changed_when: mode == 'apply' and current_replicas != desired_replicas
+          no_log: true
+        - name: Wait for deployment progress after approved apply
+          ansible.builtin.command:
+            argv: [kubectl, "--kubeconfig", "{{ kubeconfig }}", "--context", "{{ kube_context }}", "--namespace", "{{ kube_namespace }}", rollout, status, "deployment/{{ deployment }}", "--timeout=60s"]
+          timeout: 70
+          changed_when: false
+          no_log: true
+          when: mode == 'apply'
+      rescue:
+        - name: Stop without automatic rollback
+          ansible.builtin.fail:
+            msg: Scale or rollout verification failed. Read actual replica state before choosing a reviewed rollback; no automatic reversal.

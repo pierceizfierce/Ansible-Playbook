@@ -1,0 +1,74 @@
+---
+- name: Compare expected workload evidence across primary and recovery contexts
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    mode: mock
+    confirm_live: false
+    kubeconfig: /home/atlas/.kube/lab-config
+    primary_context: atlas-primary
+    recovery_context: atlas-recovery
+    kube_namespace: atlas-lab
+    expected_deployments: [atlas-app]
+    expected_pvcs: [atlas-data]
+    mock_cluster_objects:
+      - items:
+          - {kind: Deployment, metadata: {name: atlas-app}, spec: {replicas: 2}, status: {availableReplicas: 2}}
+          - {kind: PersistentVolumeClaim, metadata: {name: atlas-data}, status: {phase: Bound}}
+      - items:
+          - {kind: Deployment, metadata: {name: atlas-app}, spec: {replicas: 2}, status: {availableReplicas: 1}}
+          - {kind: PersistentVolumeClaim, metadata: {name: atlas-data}, status: {phase: Bound}}
+  tasks:
+    - name: Require distinct explicit contexts, namespace and expected inventory
+      ansible.builtin.assert:
+        that:
+          - mode in ['mock','read']
+          - mode == 'mock' or (confirm_live is sameas true and not ansible_check_mode)
+          - kubeconfig is match('^/')
+          - primary_context | length > 0 and recovery_context | length > 0 and primary_context != recovery_context
+          - kube_namespace is match('^[a-z0-9]([-a-z0-9]*[a-z0-9])?$')
+          - expected_deployments is sequence and expected_deployments is not string and expected_deployments is not mapping and expected_deployments | length > 0
+          - expected_pvcs is sequence and expected_pvcs is not string and expected_pvcs is not mapping and expected_pvcs | length > 0
+    - name: Read both approved contexts without failover or restore
+      when: mode == 'read'
+      block:
+        - name: Get deployment and PVC records per target
+          ansible.builtin.command:
+            argv: [kubectl, '--kubeconfig', "{{ kubeconfig }}", '--context', "{{ item }}", '--namespace', "{{ kube_namespace }}", '--request-timeout=20s', get, 'deployments,pvc', '-o', json]
+          loop: ["{{ primary_context }}", "{{ recovery_context }}"]
+          register: raw
+          timeout: 30
+          changed_when: false
+          no_log: true
+        - name: Parse both lists privately
+          ansible.builtin.set_fact:
+            cluster_objects: "{{ raw.results | map(attribute='stdout') | map('from_json') | list }}"
+          no_log: true
+      rescue:
+        - name: Stop on incomplete evidence
+          ansible.builtin.fail:
+            msg: At least one cluster inventory failed. Recovery readiness is inconclusive.
+    - name: Load fixture
+      ansible.builtin.set_fact:
+        cluster_objects: "{{ mock_cluster_objects }}"
+      when: mode == 'mock'
+    - name: Require exactly two responses
+      ansible.builtin.assert:
+        that: cluster_objects | length == 2
+    - name: Initialize evidence counters
+      ansible.builtin.set_fact:
+        counts: []
+    - name: Count healthy expected objects separately per cluster
+      ansible.builtin.include_tasks: evaluate.yml
+      loop: "{{ cluster_objects }}"
+      loop_control:
+        loop_var: cluster_result
+      no_log: true
+    - name: Validate the mock recovery deficit
+      ansible.builtin.assert:
+        that: counts == [0, 1]
+      when: mode == 'mock'
+    - name: Report number of missing or unhealthy objects by cluster
+      ansible.builtin.debug:
+        msg: "Primary flagged={{ counts[0] }}; recovery flagged={{ counts[1] }}. Does not prove restored data or RTO/RPO."

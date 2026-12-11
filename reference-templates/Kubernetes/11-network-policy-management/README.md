@@ -1,0 +1,5 @@
+# Kubernetes NetworkPolicy management
+
+Default render, plan uses server dry run, apply explicitly persists a single namespace-local ingress policy targeting `app=atlas-app`; allows TCP 443 only from same-namespace `app=atlas-client` according to this policy. Other additive policies may permit additional traffic. This can isolate selected workloads; validate labels, CNI support, existing policies, controllers and approved traffic before applying. Use explicit kubeconfig/context/namespace, typed `confirm_live: true`, `cni_enforcement_verified: true` and mode plan/apply. Least privilege: get/create/patch NetworkPolicy in the approved namespace only. Save prior manifest privately and review rollout impact; rollback newly created policy only after approval or restore prior manifest with reviewed field ownership. No forced conflicts or automatic delete. Test allowed and denied traffic from approved sources after change. [Official NetworkPolicy docs](https://kubernetes.io/docs/concepts/services-networking/network-policies/).
+
+See `MODULE-OPTIONS.md` and comment-only `module-options.yml` for the installed versionâ€™s module parameters.

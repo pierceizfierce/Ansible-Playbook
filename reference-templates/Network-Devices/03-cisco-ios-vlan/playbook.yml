@@ -1,0 +1,22 @@
+---
+- name: Render cisco-ios-vlan candidate only
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    mode: render
+    vlan_id: 120
+    vlan_name: ATLAS-LAB
+  tasks:
+    - name: Validate mock variables and disallow any live action
+      ansible.builtin.assert:
+        that:
+          - mode == 'render'
+          - vlan_id is integer and vlan_id >= 2 and vlan_id <= 1000
+          - vlan_name is match('^[A-Za-z0-9_-]{1,32}$')
+    - name: Construct candidate without vendor connection plugin
+      ansible.builtin.set_fact:
+        candidate: ["vlan {{ vlan_id }}", "name {{ vlan_name }}", "exit"]
+    - name: Display candidate for human review
+      ansible.builtin.debug:
+        var: candidate

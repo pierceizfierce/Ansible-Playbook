@@ -1,0 +1,31 @@
+# Comment-only YAML option reference; not a runnable playbook.
+ # The moduleâ€™s official docs define conflicts, defaults and examples.
+# Vendor module reference only; not executed by the candidate renderer.
+# ansible.builtin.assert:
+#   fail_msg:  # str; required=no ; default="not specified"; choices=[]
+#   quiet:  # bool; required=no ; default=false; choices=[]
+#   success_msg:  # str; required=no ; default="not specified"; choices=[]
+#   that:  # list; required=yes ; default="not specified"; choices=[]
+# ansible.builtin.debug:
+#   msg:  # str; required=no ; default="Hello world!"; choices=[]
+#   var:  # str; required=no ; default="not specified"; choices=[]
+#   verbosity:  # int; required=no ; default=0; choices=[]
+# ansible.builtin.set_fact:
+#   cacheable:  # bool; required=no ; default=false; choices=[]
+#   key_value:  # unspecified; required=yes ; default="not specified"; choices=[]
+# junipernetworks.junos.junos_interfaces:
+#   config:  # list; required=no ; default="not specified"; choices=[]
+#   config.description:  # str; required=no ; default="not specified"; choices=[]
+#   config.duplex:  # str; required=no ; default="not specified"; choices=["automatic","full-duplex","half-duplex"]
+#   config.enabled:  # bool; required=no ; default=true; choices=[]
+#   config.hold_time:  # dict; required=no ; default="not specified"; choices=[]
+#   config.hold_time.down:  # int; required=no ; default="not specified"; choices=[]
+#   config.hold_time.up:  # int; required=no ; default="not specified"; choices=[]
+#   config.mtu:  # int; required=no ; default="not specified"; choices=[]
+#   config.name:  # str; required=yes ; default="not specified"; choices=[]
+#   config.speed:  # str; required=no ; default="not specified"; choices=[]
+#   config.units:  # list; required=no ; default="not specified"; choices=[]
+#   config.units.description:  # str; required=no ; default="not specified"; choices=[]
+#   config.units.name:  # int; required=no ; default="not specified"; choices=[]
+#   running_config:  # str; required=no ; default="not specified"; choices=[]
+#   state:  # str; required=no ; default="merged"; choices=["merged","replaced","overridden","deleted","gathered","parsed","rendered"]

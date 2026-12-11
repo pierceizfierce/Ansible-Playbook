@@ -1,0 +1,40 @@
+---
+- name: Install approved Linux diagnostic baseline
+  hosts: all
+  gather_facts: false
+  become: false
+  serial: 1
+  any_errors_fatal: true
+  vars:
+    mode: render
+    confirm_live: false
+    approved_hosts: []
+  tasks:
+    - name: Gate all SSH and host changes
+      ansible.builtin.assert:
+        that:
+          - mode in ['render', 'check', 'apply']
+          - mode == 'render' or (confirm_live is sameas true and approved_hosts is sequence and approved_hosts is not string and approved_hosts is not mapping and inventory_hostname in approved_hosts and inventory_hostname not in ['localhost','127.0.0.1'])
+          - mode != 'check' or ansible_check_mode
+          - mode != 'apply' or not ansible_check_mode
+        fail_msg: Explicit approved remote host and execution mode required.
+    - name: Describe offline intent
+      ansible.builtin.debug:
+        msg: "Mode={{ mode }}; host={{ inventory_hostname }}. Render does not connect."
+      when: mode == 'render'
+    - name: End offline execution before connecting
+      ansible.builtin.meta: end_host
+      when: mode == 'render'
+    - name: Gather limited platform facts
+      ansible.builtin.setup:
+        gather_subset: [min]
+    - name: Require Ubuntu or Debian Linux
+      ansible.builtin.assert:
+        that: ansible_facts.os_family == 'Debian'
+    # Install only named diagnostic packages, no system-wide updates or reboot.
+    - name: Install packages from configured trusted distro repositories
+      become: true
+      ansible.builtin.apt:
+        name: [ca-certificates, iproute2, dnsutils, jq]
+        state: present
+        update_cache: false

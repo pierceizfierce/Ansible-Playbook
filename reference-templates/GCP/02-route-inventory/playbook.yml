@@ -1,0 +1,53 @@
+---
+- name: GCP route-inventory (read-only)
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    # Render and exercise fixture by default; live calls require explicit confirmation.
+    mode: mock
+    confirm_live: false
+    gcp_project: atlas-demo-project
+    mock_response: '[{"name": "atlas-lab-network"}]'
+  tasks:
+    - name: Reject unapproved execution before calling any cloud API
+      ansible.builtin.assert:
+        that:
+          - mode in ['mock', 'read']
+          - mode == 'mock' or (confirm_live is sameas true and not ansible_check_mode)
+          - gcp_project is match('^[a-z][a-z0-9-]{4,28}[a-z0-9]$')
+        fail_msg: Explicit scope and approval are required.
+    - name: Read inventory using an argument vector (not a shell)
+      when: mode == 'read'
+      block:
+        - name: Run provider CLI
+          ansible.builtin.command:
+            argv:
+              - "gcloud"
+              - "compute"
+              - "routes"
+              - "list"
+              - "--project"
+              - "{{ gcp_project }}"
+              - "--limit=100"
+              - "--format=json"
+              - "--quiet"
+          register: raw
+          changed_when: false
+          timeout: 60
+          no_log: true
+        - name: Parse provider response
+          ansible.builtin.set_fact:
+            records: "{{ (raw.stdout | from_json) }}"
+          no_log: true
+      rescue:
+        - name: Report sanitized failure
+          ansible.builtin.fail:
+            msg: Inventory query failed; check scope, login, access and connectivity.
+    - name: Parse mock inventory
+      when: mode == 'mock'
+      ansible.builtin.set_fact:
+        records: "{{ (mock_response | from_json) }}"
+    - name: Report bounded aggregate, not sensitive raw topology
+      ansible.builtin.debug:
+        msg: "Mode={{ mode }}; returned records={{ records | length }} (may be partial; inventory is not reachability proof)."

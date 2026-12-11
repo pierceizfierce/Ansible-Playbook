@@ -1,0 +1,65 @@
+---
+- name: Patch explicitly approved Linux packages
+
+  hosts: all
+  gather_facts: false
+  become: false
+  serial: 1
+  any_errors_fatal: true
+  vars:
+    mode: render
+    approved_hosts: []
+    confirm_live: false
+    packages: []
+    acknowledge_patch_window: false
+  tasks:
+    - name: Gate before SSH
+      ansible.builtin.assert:
+        that:
+          - mode in ['render','check','apply']
+          - mode == 'render' or (confirm_live is sameas true and approved_hosts is sequence and approved_hosts is not string and approved_hosts is not mapping and inventory_hostname in approved_hosts and inventory_hostname not in ['localhost','127.0.0.1'])
+          - mode != 'check' or ansible_check_mode
+          - packages is sequence and packages is not string and packages is not mapping
+          - mode == 'render' or (packages | length > 0 and packages | difference(['openssl','ca-certificates','curl','iproute2','jq']) | length == 0)
+          - mode != 'apply' or (confirm_live is sameas true and acknowledge_patch_window is sameas true and not ansible_check_mode)
+        fail_msg: Unapproved host or execution mode.
+    - name: Render intent without connection
+      ansible.builtin.debug:
+        msg: "Would configure approved dedicated Linux workload host {{ inventory_hostname }}"
+      when: mode == 'render'
+    - name: End offline rendering
+      ansible.builtin.meta: end_host
+      when: mode == 'render'
+    - name: Verify supported host platform
+      ansible.builtin.setup:
+        gather_subset: [min]
+    - name: Require Debian family
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.os_family == 'Debian'
+          - ansible_facts.service_mgr == 'systemd'
+        fail_msg: Only dedicated Debian/Ubuntu systemd workload hosts supported.
+
+
+    - name: Upgrade only existing approved packages without broad upgrades
+      become: true
+      ansible.builtin.apt:
+        name: "{{ packages }}"
+        state: latest
+        only_upgrade: true
+        update_cache: "{{ not ansible_check_mode }}"
+        cache_valid_time: "{{ omit if ansible_check_mode else 3600 }}"
+        install_recommends: false
+        allow_unauthenticated: false
+        fail_on_autoremove: true
+        auto_install_module_deps: false
+        policy_rc_d: 101
+        lock_timeout: 120
+        force_apt_get: true
+    - name: Report reboot-required marker without rebooting
+      ansible.builtin.stat:
+        path: /var/run/reboot-required
+      register: reboot_required
+    - name: Report post-change review requirement
+      ansible.builtin.debug:
+        msg: "Reboot required marker: {{ reboot_required.stat.exists }}. Review service restart and regression checks separately."

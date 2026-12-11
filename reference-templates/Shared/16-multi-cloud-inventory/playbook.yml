@@ -1,0 +1,64 @@
+---
+- name: Read scoped network inventories across AWS Azure and GCP
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    mode: mock
+    confirm_live: false
+    aws_profile: atlas-lab-readonly
+    aws_region: us-east-1
+    azure_subscription: 00000000-0000-0000-0000-000000000001
+    azure_resource_group: atlas-lab-rg
+    gcp_project: atlas-demo-project
+    mock_inventories: [[vpc-atlas-a, vpc-atlas-b], [atlas-vnet], [atlas-gcp-vpc]]
+  tasks:
+    - name: Verify approved scopes for all providers
+      ansible.builtin.assert:
+        that:
+          - mode in ['mock','read']
+          - mode == 'mock' or (confirm_live is sameas true and not ansible_check_mode)
+          - aws_profile is match('^[A-Za-z0-9_-]+$')
+          - aws_region is match('^[a-z]{2}(-[a-z]+)+-[0-9]+$')
+          - azure_subscription is match('^[0-9a-fA-F-]{36}$')
+          - azure_resource_group | length > 0
+          - gcp_project is match('^[a-z][a-z0-9-]{4,28}[a-z0-9]$')
+    - name: Construct read-only argv per cloud
+      ansible.builtin.set_fact:
+        requests:
+          - [aws, ec2, describe-vpcs, '--profile', "{{ aws_profile }}", '--region', "{{ aws_region }}", '--max-items', '100', '--query', 'Vpcs[].VpcId', '--output', json, '--no-cli-pager']
+          - [az, network, vnet, list, '--subscription', "{{ azure_subscription }}", '--resource-group', "{{ azure_resource_group }}", '--query', '[].name', '--output', json, '--only-show-errors']
+          - [gcloud, compute, networks, list, '--project', "{{ gcp_project }}", '--limit=100', '--format=json(name)', '--quiet']
+    - name: Collect all scopes or stop on an incomplete query
+      when: mode == 'read'
+      block:
+        - name: Execute read-only commands without shell
+          ansible.builtin.command:
+            argv: "{{ item }}"
+          loop: "{{ requests }}"
+          timeout: 60
+          changed_when: false
+          no_log: true
+          register: raw
+        - name: Parse responses privately
+          ansible.builtin.set_fact:
+            inventories: "{{ raw.results | map(attribute='stdout') | map('from_json') | list }}"
+          no_log: true
+      rescue:
+        - name: Raise sanitized incomplete inventory error
+          ansible.builtin.fail:
+            msg: At least one cloud inventory failed; no complete multi-cloud result.
+    - name: Use offline fixtures
+      ansible.builtin.set_fact:
+        inventories: "{{ mock_inventories }}"
+      when: mode == 'mock'
+    - name: Validate shape
+      ansible.builtin.assert:
+        that:
+          - inventories | length == 3
+          - item is sequence and item is not string and item is not mapping
+      loop: "{{ inventories }}"
+      no_log: true
+    - name: Report counts only, not real network names
+      ansible.builtin.debug:
+        msg: "AWS={{ inventories[0] | length }}; Azure={{ inventories[1] | length }}; GCP={{ inventories[2] | length }}; bounded results may be partial."

@@ -1,0 +1,47 @@
+---
+- name: Render or power on one explicitly approved vSphere VM
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    mode: render
+    confirm_live: false
+    change_window_reviewed: false
+    vcenter_host: vcenter.lab.example
+    datacenter: atlas-dc
+    vm_uuid: 11111111-2222-4333-8444-555555555555
+  tasks:
+    - name: Require explicit target and change authorization
+      ansible.builtin.assert:
+        that:
+          - mode in ['render','apply']
+          - mode == 'render' or (confirm_live is sameas true and change_window_reviewed is sameas true and not ansible_check_mode)
+          - vcenter_host is match('^[A-Za-z0-9.-]+$')
+          - datacenter | length > 0
+          - vm_uuid is match('^[0-9a-fA-F-]{36}$')
+    - name: Power on existing VM only, never power off, reboot, clone or delete
+      when: mode == 'apply'
+      block:
+        - name: Require external credential provisioning
+          ansible.builtin.assert:
+            that:
+              - lookup('ansible.builtin.env','VMWARE_USER') | length > 0
+              - lookup('ansible.builtin.env','VMWARE_PASSWORD') | length > 0
+          no_log: true
+        - name: Converge to approved powered-on state
+          vmware.vmware.vm_powerstate:
+            hostname: "{{ vcenter_host }}"
+            username: "{{ lookup('ansible.builtin.env','VMWARE_USER') }}"
+            password: "{{ lookup('ansible.builtin.env','VMWARE_PASSWORD') }}"
+            validate_certs: true
+            datacenter: "{{ datacenter }}"
+            uuid: "{{ vm_uuid }}"
+            state: powered-on
+          no_log: true
+      rescue:
+        - name: Stop without automatic reversal
+          ansible.builtin.fail:
+            msg: VM power operation failed; inspect current power state and vCenter task before retrying.
+    - name: Report action without inventory data
+      ansible.builtin.debug:
+        msg: "Mode={{ mode }}; verify guest tools and application readiness separately."

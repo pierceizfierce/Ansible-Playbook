@@ -1,0 +1,50 @@
+---
+- name: Collect a private hybrid network topology snapshot
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  vars:
+    run_mode: render
+    subscription_id: ""
+    resource_group: ""
+    vnet: ""
+    gcp_project: ""
+    gcp_network: ""
+    onprem_file: ""
+    output_file: ""
+    confirm_backup: false
+  tasks:
+    - name: Require explicit scope and approved private output
+      ansible.builtin.assert:
+        that:
+          - run_mode in ['render','read']
+          - run_mode != 'read' or (confirm_backup is sameas true and subscription_id | length > 0 and resource_group | length > 0 and vnet | length > 0 and gcp_project | length > 0 and gcp_network | length > 0 and onprem_file | length > 0 and output_file.startswith('/'))
+        fail_msg: Explicit scopes, private evidence paths and confirmation required.
+    - name: Render without cloud calls or file write
+      ansible.builtin.debug:
+        msg: Would collect selected Azure VNet, GCP subnets and on-prem CIDR evidence into a private snapshot.
+      when: run_mode == 'render'
+    - name: Collect and save approved private snapshot
+      ansible.builtin.command:
+        argv:
+          - python3
+          - "{{ playbook_dir }}/snapshot.py"
+          - --subscription
+          - "{{ subscription_id }}"
+          - --resource-group
+          - "{{ resource_group }}"
+          - --vnet
+          - "{{ vnet }}"
+          - --project
+          - "{{ gcp_project }}"
+          - --network
+          - "{{ gcp_network }}"
+          - --onprem-file
+          - "{{ onprem_file }}"
+          - --output
+          - "{{ output_file }}"
+      register: snapshot_result
+      no_log: true
+      changed_when: snapshot_result.rc == 0
+      when: run_mode == 'read'

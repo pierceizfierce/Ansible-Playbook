@@ -1,0 +1,88 @@
+---
+- name: Compare ordered local network configuration snapshots
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    mode: mock
+    confirm_live: false
+    private_directory: /home/atlas/private-network-backups
+    baseline_file: baseline.cfg
+    current_file: current.cfg
+    mock_baseline: |
+      ip access-list extended atlas-lab
+       permit tcp 10.60.10.0 0.0.0.255 host 10.20.10.25 eq 443
+       deny ip any any log
+    mock_current: |
+      ip access-list extended atlas-lab
+       deny ip any any log
+       permit tcp 10.60.10.0 0.0.0.255 host 10.20.10.25 eq 443
+  tasks:
+    - name: Scope comparison and reject uncontrolled paths
+      ansible.builtin.assert:
+        that:
+          - mode in ['mock','read']
+          - mode == 'mock' or (confirm_live is sameas true and not ansible_check_mode)
+          - private_directory is match('^/home/[A-Za-z0-9_-]+/private-network-backups$')
+          - baseline_file is match('^[A-Za-z0-9_-]+\.cfg$')
+          - current_file is match('^[A-Za-z0-9_-]+\.cfg$')
+          - baseline_file != current_file
+    - name: Read approved local private files only
+      when: mode == 'read'
+      block:
+        - name: Inspect private parent directory
+          ansible.builtin.stat:
+            path: "{{ private_directory }}"
+            follow: false
+          register: parent_dir
+        - name: Require owned real 0700 directory
+          ansible.builtin.assert:
+            that: parent_dir.stat.isdir | default(false) and not (parent_dir.stat.islnk | default(false)) and parent_dir.stat.mode == '0700' and parent_dir.stat.pw_name == lookup('ansible.builtin.env','USER')
+        - name: Check both file permissions and size before reading
+          ansible.builtin.stat:
+            path: "{{ private_directory }}/{{ item }}"
+            follow: false
+          loop: ["{{ baseline_file }}", "{{ current_file }}"]
+          register: inspected
+          no_log: true
+        - name: Reject nonregular, symlink, nonprivate, oversized or foreign files
+          ansible.builtin.assert:
+            that:
+              - item.stat.isreg | default(false)
+              - not (item.stat.islnk | default(false))
+              - item.stat.mode == '0600'
+              - item.stat.pw_name == lookup('ansible.builtin.env','USER')
+              - item.stat.size > 0 and item.stat.size <= 1048576
+          loop: "{{ inspected.results }}"
+          no_log: true
+        - name: Read contents privately without publishing
+          ansible.builtin.slurp:
+            src: "{{ private_directory }}/{{ item }}"
+          loop: ["{{ baseline_file }}", "{{ current_file }}"]
+          register: captured
+          no_log: true
+        - name: Decode private file content
+          ansible.builtin.set_fact:
+            baseline: "{{ captured.results[0].content | b64decode }}"
+            current: "{{ captured.results[1].content | b64decode }}"
+          no_log: true
+      rescue:
+        - name: Stop on invalid private input
+          ansible.builtin.fail:
+            msg: Snapshot validation/read failed; verify ownership, permissions, size and paths.
+    - name: Load mock ordered ACLs
+      ansible.builtin.set_fact:
+        baseline: "{{ mock_baseline }}"
+        current: "{{ mock_current }}"
+      when: mode == 'mock'
+    - name: Compare normalized newlines only; preserve order and spaces
+      ansible.builtin.set_fact:
+        drift: "{{ (baseline | replace('\r\n','\n') | hash('sha256')) != (current | replace('\r\n','\n') | hash('sha256')) }}"
+      no_log: true
+    - name: Ensure mock demonstrates ordering drift
+      ansible.builtin.assert:
+        that: drift is sameas true
+      when: mode == 'mock'
+    - name: Return boolean result only
+      ansible.builtin.debug:
+        msg: "Mode={{ mode }}; configuration drift={{ drift }}. No remediation performed."

@@ -1,0 +1,49 @@
+---
+- name: Authenticated REST read-only health endpoint
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    mode: render
+    confirm_live: false
+    # Approved hostname only; no arbitrary redirect or credentials in URL.
+    api_host: api.lab.example
+    api_path: /health
+  tasks:
+    - name: Validate explicit approved endpoint before any request
+      ansible.builtin.assert:
+        that:
+          - mode in ['render','read']
+          - mode == 'render' or (confirm_live is sameas true and not ansible_check_mode)
+          - api_host is match('^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$')
+          - api_path is match('^/[A-Za-z0-9/_-]*$')
+    - name: Request endpoint only with authorization
+      when: mode == 'read'
+      block:
+        - name: Require token from external environment
+          ansible.builtin.assert:
+            that: lookup('ansible.builtin.env','ATLAS_API_TOKEN') | length > 0
+          no_log: true
+        - name: Send TLS-verified GET with bearer credential
+          ansible.builtin.uri:
+            url: "https://{{ api_host }}{{ api_path }}"
+            method: GET
+            headers:
+              Authorization: "Bearer {{ lookup('ansible.builtin.env','ATLAS_API_TOKEN') }}"
+            validate_certs: true
+            follow_redirects: none
+            unredirected_headers: [Authorization]
+            use_netrc: false
+            use_proxy: false
+            status_code: [200]
+            return_content: false
+            timeout: 15
+          changed_when: false
+          no_log: true
+      rescue:
+        - name: Report sanitized error
+          ansible.builtin.fail:
+            msg: REST request failed; check token scope, DNS, routing, TLS and status.
+    - name: Report mode without response body or credentials
+      ansible.builtin.debug:
+        msg: "Mode={{ mode }}; render sends no request."

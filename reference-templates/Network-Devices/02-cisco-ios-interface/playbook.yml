@@ -1,0 +1,31 @@
+---
+- name: Render cisco-ios-interface candidate only
+  hosts: localhost
+  connection: ansible.netcommon.network_cli
+  gather_facts: false
+  vars:
+    mode: render
+    ansible_network_os: cisco.ios.ios
+    ansible_host: 127.0.0.1
+    interface_name: GigabitEthernet1/0/10
+    interface_description: atlas-lab-uplink
+  tasks:
+    - name: Validate mock variables and disallow any live action
+      ansible.builtin.assert:
+        that:
+          - mode == 'render'
+          - interface_name is match('^GigabitEthernet[0-9/]+$')
+          - interface_description is match('^[A-Za-z0-9_-]{1,64}$')
+    - name: Render native vendor resource configuration without a device
+      cisco.ios.ios_interfaces:
+        config:
+          - name: "{{ interface_name }}"
+            description: "{{ interface_description }}"
+        state: rendered
+      register: candidate
+    - name: Require rendered candidate
+      ansible.builtin.assert:
+        that: candidate.rendered | length > 0
+    - name: Display candidate for human review only
+      ansible.builtin.debug:
+        var: candidate.rendered

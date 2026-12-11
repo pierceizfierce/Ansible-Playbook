@@ -1,0 +1,87 @@
+---
+- name: Harden approved non-routing Linux workload host
+
+  hosts: container_hosts
+  gather_facts: false
+  become: false
+  serial: 1
+  any_errors_fatal: true
+  vars:
+    run_mode: render
+    approved_hosts: []
+    confirm_host_changes: false
+    acknowledge_non_router: false
+  tasks:
+    - name: Gate before SSH
+      ansible.builtin.assert:
+        that:
+          - run_mode in ['render','check','apply']
+          - run_mode == 'render' or (approved_hosts is sequence and approved_hosts is not string and inventory_hostname in approved_hosts)
+          - run_mode != 'check' or ansible_check_mode
+          - run_mode != 'apply' or (confirm_host_changes is sameas true and acknowledge_non_router is sameas true and not ansible_check_mode)
+        fail_msg: Unapproved host or execution mode.
+    - name: Render intent without connection
+      ansible.builtin.debug:
+        msg: "Would configure approved dedicated Linux workload host {{ inventory_hostname }}"
+      when: run_mode == 'render'
+    - name: End offline rendering
+      ansible.builtin.meta: end_host
+      when: run_mode == 'render'
+    - name: Verify supported host platform
+      ansible.builtin.setup:
+        gather_subset: [min]
+    - name: Require Debian family
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.os_family == 'Debian'
+          - ansible_facts.service_mgr == 'systemd'
+        fail_msg: Only dedicated Debian/Ubuntu systemd workload hosts supported.
+
+    - name: Read forwarding status before applying workload-only controls
+      ansible.builtin.command:
+        argv: [sysctl, -n, net.ipv4.ip_forward]
+      register: forwarding
+      changed_when: false
+      check_mode: false
+    - name: Refuse Linux routers
+      ansible.builtin.assert:
+        that: forwarding.stdout | trim == '0'
+        fail_msg: IPv4 forwarding is enabled; use a router-specific review.
+    - name: Read prior values for rollback evidence
+      ansible.builtin.command:
+        argv: [sysctl, -n, "{{ item }}"]
+      loop:
+        - net.ipv4.conf.all.accept_redirects
+        - net.ipv4.conf.default.accept_redirects
+        - net.ipv4.conf.all.send_redirects
+        - net.ipv4.conf.default.send_redirects
+        - net.ipv4.conf.all.accept_source_route
+        - net.ipv4.conf.default.accept_source_route
+      register: old_values
+      changed_when: false
+      check_mode: false
+    - name: Preserve reviewed prior runtime values
+      ansible.builtin.debug:
+        msg: "{{ old_values.results | map(attribute='item') | zip(old_values.results | map(attribute='stdout')) | list }}"
+    - name: Install scoped persistent controls without broad sysctl reload
+      become: true
+      ansible.builtin.copy:
+        dest: /etc/sysctl.d/60-atlas-workload-network.conf
+        content: |
+          net.ipv4.conf.all.accept_redirects = 0
+          net.ipv4.conf.default.accept_redirects = 0
+          net.ipv4.conf.all.send_redirects = 0
+          net.ipv4.conf.default.send_redirects = 0
+          net.ipv4.conf.all.accept_source_route = 0
+          net.ipv4.conf.default.accept_source_route = 0
+        owner: root
+        group: root
+        mode: '0644'
+        backup: true
+      register: config
+    - name: Apply only this reviewed file after explicit approval
+      become: true
+      ansible.builtin.command:
+        argv: [sysctl, -p, /etc/sysctl.d/60-atlas-workload-network.conf]
+      when: run_mode == 'apply' and (config.changed or (old_values.results | map(attribute='stdout') | map('trim') | reject('equalto','0') | list | length > 0))
+      changed_when: true

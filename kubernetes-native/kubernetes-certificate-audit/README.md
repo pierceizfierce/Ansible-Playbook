@@ -1,0 +1,3 @@
+# Kubernetes Certificate Audit
+
+Audit a named reachable Kubernetes ingress TLS endpoint from the controller. Python SSL uses normal CA chain and hostname verification, SNI and timeout; returns days remaining and threshold. Does not read Kubernetes Secrets or keys, does not modify certificate or cluster. Default render offline. Example: `ansible-playbook -i localhost, kubernetes-certificate-audit/audit.yml`. Live read requires run_mode=read, endpoint, servername and exact confirm_endpoint. Threshold 30 days illustrative. Verify private CA trust locally; use audit_tls.py --ca-file with an approved CA if needed.

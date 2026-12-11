@@ -1,0 +1,24 @@
+# Comment-only YAML option reference; not a runnable playbook.
+ # The moduleâ€™s official docs define conflicts, defaults and examples.
+# ansible.builtin.assert:
+#   fail_msg:  # str; required=no ; default="not specified"; choices=[]
+#   quiet:  # bool; required=no ; default=false; choices=[]
+#   success_msg:  # str; required=no ; default="not specified"; choices=[]
+#   that:  # list; required=yes ; default="not specified"; choices=[]
+# ansible.builtin.command:
+#   argv:  # list; required=no ; default="not specified"; choices=[]
+#   chdir:  # path; required=no ; default="not specified"; choices=[]
+#   cmd:  # str; required=no ; default="not specified"; choices=[]
+#   creates:  # path; required=no ; default="not specified"; choices=[]
+#   expand_argument_vars:  # bool; required=no ; default=true; choices=[]
+#   free_form:  # unspecified; required=no ; default="not specified"; choices=[]
+#   removes:  # path; required=no ; default="not specified"; choices=[]
+#   stdin:  # str; required=no ; default="not specified"; choices=[]
+#   stdin_add_newline:  # bool; required=no ; default=true; choices=[]
+#   strip_empty_ends:  # bool; required=no ; default=true; choices=[]
+# ansible.builtin.debug:
+#   msg:  # str; required=no ; default="Hello world!"; choices=[]
+#   var:  # str; required=no ; default="not specified"; choices=[]
+#   verbosity:  # int; required=no ; default=0; choices=[]
+# ansible.builtin.fail:
+#   msg:  # str; required=no ; default="Failed as requested from task"; choices=[]

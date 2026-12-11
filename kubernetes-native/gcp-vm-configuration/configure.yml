@@ -1,0 +1,56 @@
+---
+- name: Configure approved GCP Linux VM diagnostic baseline
+
+  hosts: container_hosts
+  gather_facts: false
+  become: false
+  serial: 1
+  any_errors_fatal: true
+  vars:
+    run_mode: render
+    approved_hosts: []
+    confirm_host_changes: false
+  tasks:
+    - name: Gate before SSH
+      ansible.builtin.assert:
+        that:
+          - run_mode in ['render','check','apply']
+          - run_mode == 'render' or (approved_hosts is sequence and approved_hosts is not string and inventory_hostname in approved_hosts)
+          - run_mode != 'check' or ansible_check_mode
+          - run_mode != 'apply' or (confirm_host_changes is sameas true and not ansible_check_mode)
+        fail_msg: Unapproved host or execution mode.
+    - name: Render intent without connection
+      ansible.builtin.debug:
+        msg: "Would configure approved dedicated Linux workload host {{ inventory_hostname }}"
+      when: run_mode == 'render'
+    - name: End offline rendering
+      ansible.builtin.meta: end_host
+      when: run_mode == 'render'
+    - name: Verify supported host platform
+      ansible.builtin.setup:
+        gather_subset: [min]
+    - name: Require Debian family
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.os_family == 'Debian'
+          - ansible_facts.service_mgr == 'systemd'
+        fail_msg: Only dedicated Debian/Ubuntu systemd workload hosts supported.
+
+    - name: Install approved diagnostic packages from configured distro repositories
+      become: true
+      ansible.builtin.apt:
+        name: [ca-certificates, iproute2, dnsutils, jq]
+        state: present
+        update_cache: "{{ not ansible_check_mode }}"
+        cache_valid_time: "{{ omit if ansible_check_mode else 3600 }}"
+        install_recommends: false
+        allow_unauthenticated: false
+        fail_on_autoremove: true
+        auto_install_module_deps: false
+        lock_timeout: 120
+        force_apt_get: true
+    - name: Collect service facts without restarting guest agents
+      ansible.builtin.service_facts:
+    - name: Report guest agent presence without changing service state
+      ansible.builtin.debug:
+        msg: "Google guest agent service present: {{ 'google-guest-agent.service' in ansible_facts.services }}"

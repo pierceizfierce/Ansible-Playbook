@@ -1,5 +1,11 @@
 # Ansible Playbook | Network & Infrastructure Automation
 
+## Native Cloud and Kubernetes Automation — Batches 1–6
+
+See the [native automation project catalog](./kubernetes-native) for the new provider/API-backed
+automation, including security documentation, scoped permissions, mock tests, and
+operator-controlled execution. No infrastructure is deployed automatically.
+
 ## Cloud Network Engineering Lab Catalog
 
 Explore [60 new cloud network engineering labs](./cloud-network-labs), organized by
@@ -166,3 +172,7 @@ execution against production infrastructure.
 ## Automated testing
 
 See [GitHub Actions CI](./CI.md) for the offline validation workflow, local test commands and security scope.
+
+## Native Reference Template Library
+
+Explore the [complete reference-template index](reference-templates/README.md): 60 independent native Ansible YAML templates with commented inputs, synthetic examples, complete resource/module option references, security guidance, and offline validation. These references are separate from the deployable portfolio labs; no live infrastructure is deployed by their default mock/render tests.

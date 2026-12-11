@@ -1,0 +1,3 @@
+# Kubernetes Pre/Post Deployment Health Validation
+
+Use the same read-only deployment, service and EndpointSlice checks before and after approved changes. Set phase pre/post, expected_image digest and minimum_replicas. Default render. Live read requires run_mode=read, explicit kubeconfig_path and kube_context in private vars. Checks observedGeneration, available replicas, expected container image, ready nonterminating endpoints; no traffic probe or automatic rollback. Example: `ansible-playbook -i localhost, kubernetes-health-validation/validate.yml`. Run before and after, preserve reports privately and independently verify data-plane traffic.

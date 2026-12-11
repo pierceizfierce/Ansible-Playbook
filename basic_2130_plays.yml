@@ -1,105 +1,21 @@
 ---
-- name: Configure Cisco NGFW
-  hosts: cisco_ngfw
-  gather_facts: no
+# Original example mixed ASA and NGFW configuration semantics and broad rules.
+# Keep the policy review educational and offline; FMC/FTD deployment is not implied.
+- name: Review firewall policy proposal
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    source_prefix: 192.0.2.0/24
+    destination_prefix: 198.51.100.0/24
+    service: https
   tasks:
-    - name: Configure Access Control Policy
-      cisco_asa_acp:
-        state: present
-        name: "Initial Allow for vlans"
-        rules:
-          - action: permit
-            source: "10.0.0.0/24"
-            destination: "any"
-            service: "any"
-          - action: permit
-            source: "10.0.1.0/24"
-            destination: "any"
-            service: "any"
-          - action: permit
-            source: "10.0.2.0/24"
-            destination: "any"
-            service: "any"
-
-    - name: Configure NAT Policy
-      cisco_asa_nat:
-        state: present
-        type: "static"
-        source: "any"
-        destination: "any"
-        translated_source: "interface"
-        translated_destination: "original"
-        nat_id: "1"
-        acl_name: "Initial Allow for vlans"
-
-    - name: Apply Access Control Policy
-      cisco_asa_acl:
-        state: present
-        name: "inside"
-        rules:
-          - action: permit
-            source: "10.0.0.0/24"
-            destination: "any"
-            service: "any"
-          - action: permit
-            source: "10.0.1.0/24"
-            destination: "any"
-            service: "any"
-          - action: permit
-            source: "10.0.2.0/24"
-            destination: "any"
-            service: "any"
-        acl_type: "extended"
----
-- name: Configure Cisco NGFW
-  hosts: cisco_ngfw
-  gather_facts: no
-  tasks:
-    - name: Configure Access Control Policy
-      cisco_asa_acp:
-        state: present
-        name: "BestPracticePolicy"
-        rules:
-          - action: permit
-            source: "10.0.0.0/24"
-            destination: "any"
-            service: "any"
-          - action: permit
-            source: "10.0.1.0/24"
-            destination: "any"
-            service: "any"
-          - action: permit
-            source: "10.0.2.0/24"
-            destination: "any"
-            service: "any"
-
-    - name: Configure NAT Policy
-      cisco_asa_nat:
-        state: present
-        type: "static"
-        source: "any"
-        destination: "any"
-        translated_source: "interface"
-        translated_destination: "original"
-        nat_id: "1"
-        acl_name: "BestPracticePolicy"
-
-    - name: Apply Access Control Policy
-      cisco_asa_acl:
-        state: present
-        name: "inside"
-        rules:
-          - action: permit
-            source: "10.0.0.0/24"
-            destination: "any"
-            service: "any"
-          - action: permit
-            source: "10.0.1.0/24"
-            destination: "any"
-            service: "any"
-          - action: permit
-            source: "10.0.2.0/24"
-            destination: "any"
-            service: "any"
-        acl_type: "extended"
-
+    - name: Reject unrestricted policy proposals
+      ansible.builtin.assert:
+        that:
+          - source_prefix not in ['any', '0.0.0.0/0']
+          - destination_prefix not in ['any', '0.0.0.0/0']
+          - service not in ['any', 'all']
+    - name: Show offline review summary
+      ansible.builtin.debug:
+        msg: "Proposed {{ service }} from {{ source_prefix }} to {{ destination_prefix }}; no deployment."

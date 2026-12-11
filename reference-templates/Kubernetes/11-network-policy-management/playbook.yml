@@ -1,0 +1,75 @@
+---
+- name: Plan or apply narrowly scoped Kubernetes ingress policy
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    mode: render
+    confirm_live: false
+    cni_enforcement_verified: false
+    kubeconfig: /home/atlas/.kube/lab-config
+    kube_context: atlas-lab
+    kube_namespace: atlas-lab
+    policy_name: atlas-app-ingress
+    app_label: atlas-app
+    client_label: atlas-client
+    app_port: 443
+  tasks:
+    - name: Validate explicit scope and change authorization
+      ansible.builtin.assert:
+        that:
+          - mode in ['render','plan','apply']
+          - mode == 'render' or (confirm_live is sameas true and cni_enforcement_verified is sameas true and not ansible_check_mode)
+          - kubeconfig is match('^/')
+          - kube_context | length > 0
+          - kube_namespace is match('^[a-z0-9]([-a-z0-9]*[a-z0-9])?$')
+          - policy_name is match('^[a-z0-9]([-a-z0-9]*[a-z0-9])?$')
+          - app_label is match('^[A-Za-z0-9]([A-Za-z0-9_.-]*[A-Za-z0-9])?$')
+          - client_label is match('^[A-Za-z0-9]([A-Za-z0-9_.-]*[A-Za-z0-9])?$')
+          - app_port is integer and app_port >= 1 and app_port <= 65535
+    - name: Build typed manifest with namespace-local labelled peer
+      ansible.builtin.set_fact:
+        policy_manifest:
+          apiVersion: networking.k8s.io/v1
+          kind: NetworkPolicy
+          metadata:
+            name: "{{ policy_name }}"
+            namespace: "{{ kube_namespace }}"
+          spec:
+            podSelector:
+              matchLabels:
+                app: "{{ app_label }}"
+            policyTypes: [Ingress]
+            ingress:
+              - from:
+                  - podSelector:
+                      matchLabels:
+                        app: "{{ client_label }}"
+                ports:
+                  - protocol: TCP
+                    port: "{{ app_port }}"
+    - name: Verify targeted manifest semantics offline
+      ansible.builtin.assert:
+        that:
+          - policy_manifest.spec.podSelector.matchLabels.app | length > 0
+          - policy_manifest.spec.ingress | length == 1
+          - policy_manifest.spec.policyTypes == ['Ingress']
+          - policy_manifest.spec.ingress[0].ports[0].port is integer
+          - policy_manifest.spec.ingress[0].ports[0].port == app_port
+    - name: Submit only reviewed target manifest
+      when: mode != 'render'
+      block:
+        - name: Server-side apply or non-persistent dry run (no force conflicts)
+          ansible.builtin.command:
+            argv: [kubectl, "--kubeconfig", "{{ kubeconfig }}", "--context", "{{ kube_context }}", "--namespace", "{{ kube_namespace }}", "--request-timeout=20s", apply, "--server-side", "--field-manager=atlas-reference", "--dry-run={{ 'server' if mode == 'plan' else 'none' }}", "-f", "-"]
+            stdin: "{{ policy_manifest | to_json }}"
+          timeout: 30
+          changed_when: mode == 'apply'
+          no_log: true
+      rescue:
+        - name: Stop for reviewed rollback decision
+          ansible.builtin.fail:
+            msg: NetworkPolicy operation failed; inspect current policy, access, CNI and conflicts before rollback.
+    - name: Report action without claiming connectivity verified
+      ansible.builtin.debug:
+        msg: "Mode={{ mode }}; independently verify permitted and blocked traffic before declaring success."

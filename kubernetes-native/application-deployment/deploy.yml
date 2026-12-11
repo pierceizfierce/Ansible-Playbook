@@ -1,0 +1,155 @@
+---
+# Local rendering is default; only explicit modes reach the Kubernetes API.
+- name: Deploy a constrained Kubernetes application
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  vars:
+    run_mode: render
+    target_namespace: atlas-demo
+    app_name: web
+    image: registry.example.invalid/team/web:v1
+    replicas: 2
+    app_port: 8080
+    kubeconfig_path: ""
+    kube_context: ""
+    confirm_context: ""
+  tasks:
+    - name: Validate configuration and scope
+      ansible.builtin.assert:
+        that:
+          - run_mode in ['render', 'check', 'apply']
+          - target_namespace is match('^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$')
+          - target_namespace not in ['kube-system', 'kube-public', 'kube-node-lease']
+          - app_name is match('^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$')
+          - replicas is integer and replicas >= 1 and replicas <= 10
+          - app_port is integer and app_port >= 1024 and app_port <= 65535
+        fail_msg: Invalid lab name, namespace, port, or replica count.
+    - name: Gate API access and protect against accidental apply
+      ansible.builtin.assert:
+        that:
+          - kubeconfig_path | length > 0
+          - kube_context | length > 0
+          - image is search('@sha256:[0-9a-f]{64}$')
+          - "'.invalid/' not in image"
+          - run_mode != 'check' or ansible_check_mode
+          - run_mode != 'apply' or (confirm_context == kube_context and not ansible_check_mode)
+        fail_msg: Live API use requires an explicit trusted context, pinned image, and correct execution mode.
+      when: run_mode != 'render'
+    - name: Construct desired state
+      ansible.builtin.set_fact:
+        deployment:
+          apiVersion: apps/v1
+          kind: Deployment
+          metadata:
+            name: "{{ app_name }}"
+            namespace: "{{ target_namespace }}"
+            labels:
+              app: "{{ app_name }}"
+              managed-by: atlas-lab
+          spec:
+            replicas: "{{ replicas }}"
+            selector:
+              matchLabels:
+                app: "{{ app_name }}"
+                managed-by: atlas-lab
+            strategy:
+              type: RollingUpdate
+              rollingUpdate:
+                maxUnavailable: 0
+                maxSurge: 1
+            progressDeadlineSeconds: 300
+            template:
+              metadata:
+                labels:
+                  app: "{{ app_name }}"
+                  managed-by: atlas-lab
+              spec:
+                automountServiceAccountToken: false
+                securityContext:
+                  runAsNonRoot: true
+                  runAsUser: 101
+                  runAsGroup: 101
+                  fsGroup: 101
+                  seccompProfile:
+                    type: RuntimeDefault
+                containers:
+                  - name: web
+                    image: "{{ image }}"
+                    ports:
+                      - name: http
+                        containerPort: "{{ app_port }}"
+                    securityContext:
+                      allowPrivilegeEscalation: false
+                      readOnlyRootFilesystem: true
+                      capabilities:
+                        drop: [ALL]
+                    resources:
+                      requests: {cpu: 50m, memory: 64Mi}
+                      limits: {cpu: 250m, memory: 128Mi}
+                    readinessProbe:
+                      tcpSocket:
+                        port: "{{ app_port }}"
+                      periodSeconds: 5
+                    volumeMounts:
+                      - name: tmp
+                        mountPath: /tmp
+                volumes:
+                  - name: tmp
+                    emptyDir:
+                      sizeLimit: 64Mi
+        service:
+          apiVersion: v1
+          kind: Service
+          metadata:
+            name: "{{ app_name }}"
+            namespace: "{{ target_namespace }}"
+            labels:
+              managed-by: atlas-lab
+          spec:
+            type: ClusterIP
+            selector:
+              app: "{{ app_name }}"
+              managed-by: atlas-lab
+            ports:
+              - name: http
+                port: 80
+                targetPort: "{{ app_port }}"
+    - name: Render manifests without contacting Kubernetes
+      ansible.builtin.debug:
+        msg: [ "{{ deployment }}", "{{ service }}" ]
+      when: run_mode == 'render'
+    - name: Reconcile deployment and service using server-side apply
+      when: run_mode != 'render'
+      block:
+        - name: Reconcile Deployment and wait for readiness only when applying
+          kubernetes.core.k8s:
+            kubeconfig: "{{ kubeconfig_path }}"
+            context: "{{ kube_context }}"
+            validate_certs: true
+            definition: "{{ deployment }}"
+            state: present
+            apply: true
+            server_side_apply:
+              field_manager: atlas-ansible
+              force_conflicts: false
+            wait: "{{ run_mode == 'apply' }}"
+            wait_timeout: 300
+          no_log: true
+        - name: Reconcile internal Service
+          kubernetes.core.k8s:
+            kubeconfig: "{{ kubeconfig_path }}"
+            context: "{{ kube_context }}"
+            validate_certs: true
+            definition: "{{ service }}"
+            state: present
+            apply: true
+            server_side_apply:
+              field_manager: atlas-ansible
+              force_conflicts: false
+          no_log: true
+      rescue:
+        - name: Report safe failure
+          ansible.builtin.fail:
+            msg: Deployment or Service reconciliation failed. Check context, RBAC, admission, field ownership and rollout events. A partial apply may exist; inspect before retrying.

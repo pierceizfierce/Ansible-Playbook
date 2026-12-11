@@ -1,0 +1,75 @@
+---
+- name: Check expiry of TLS-verified endpoint certificate
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    mode: mock
+    confirm_live: false
+    tls_host: app.lab.example
+    tls_port: 443
+    warning_days: 30
+    mock_remaining_days: 15
+  tasks:
+    - name: Gate endpoint scope and warning window
+      ansible.builtin.assert:
+        that:
+          - mode in ['mock','read']
+          - mode == 'mock' or (confirm_live is sameas true and not ansible_check_mode)
+          - tls_host is match('^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$')
+          - tls_port is integer and tls_port >= 1 and tls_port <= 65535
+          - warning_days is integer and warning_days >= 1 and warning_days <= 365
+    - name: Obtain and check verified certificate only when approved
+      when: mode == 'read'
+      block:
+        - name: Connect with SNI and fail on hostname or CA verification errors
+          ansible.builtin.command:
+            argv: [openssl, s_client, '-connect', "{{ tls_host }}:{{ tls_port }}", '-servername', "{{ tls_host }}", '-verify_hostname', "{{ tls_host }}", '-verify_return_error', '-showcerts']
+            stdin: ''
+            stdin_add_newline: false
+          timeout: 15
+          register: tls_result
+          changed_when: false
+          no_log: true
+        - name: Extract first PEM certificate (leaf)
+          ansible.builtin.set_fact:
+            leafs: "{{ tls_result.stdout | regex_findall('(?s)-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----') }}"
+          no_log: true
+        - name: Require certificate before expiry check
+          ansible.builtin.assert:
+            that: leafs | length > 0
+          no_log: true
+        - name: Verify leaf parses before expiry check
+          ansible.builtin.command:
+            argv: [openssl, x509, '-noout', '-enddate']
+            stdin: "{{ leafs[0] }}"
+          changed_when: false
+          timeout: 10
+          no_log: true
+        - name: Return expiry window status
+          ansible.builtin.command:
+            argv: [openssl, x509, '-noout', '-checkend', "{{ warning_days * 86400 }}"]
+            stdin: "{{ leafs[0] }}"
+          register: expiry_result
+          timeout: 10
+          changed_when: false
+          failed_when: expiry_result.rc not in [0,1]
+          no_log: true
+        - name: Record warning flag only
+          ansible.builtin.set_fact:
+            warning: "{{ expiry_result.rc != 0 }}"
+      rescue:
+        - name: Fail without exposing certificates or connection details
+          ansible.builtin.fail:
+            msg: TLS or certificate check failed; verify trusted CA, DNS, SNI and route before retry.
+    - name: Evaluate synthetic expiration fixture
+      ansible.builtin.set_fact:
+        warning: "{{ mock_remaining_days < warning_days }}"
+      when: mode == 'mock'
+    - name: Assert mock warning
+      ansible.builtin.assert:
+        that: warning is sameas true
+      when: mode == 'mock'
+    - name: Report warning instead of certificate contents
+      ansible.builtin.debug:
+        msg: "Mode={{ mode }}; certificate expiry warning={{ warning }} within {{ warning_days }} days."

@@ -1,0 +1,65 @@
+---
+- name: Read explicit VMware ESXi host runtime state
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    mode: mock
+    confirm_live: false
+    vcenter_host: vcenter.lab.example
+    esxi_hostname: esxi01.lab.example
+    mock_facts:
+      runtime:
+        connectionState: connected
+        powerState: poweredOn
+        inMaintenanceMode: false
+  tasks:
+    - name: Gate scope and credentials before vCenter call
+      ansible.builtin.assert:
+        that:
+          - mode in ['mock','read']
+          - mode == 'mock' or (confirm_live is sameas true and not ansible_check_mode)
+          - vcenter_host is match('^[A-Za-z0-9.-]+$')
+          - esxi_hostname is match('^[A-Za-z0-9.-]+$')
+    - name: Query only approved host and selected properties
+      when: mode == 'read'
+      block:
+        - name: Require externally supplied credentials
+          ansible.builtin.assert:
+            that:
+              - lookup('ansible.builtin.env','VMWARE_USER') | length > 0
+              - lookup('ansible.builtin.env','VMWARE_PASSWORD') | length > 0
+          no_log: true
+        - name: Read runtime properties with TLS validation
+          community.vmware.vmware_host_facts:
+            hostname: "{{ vcenter_host }}"
+            username: "{{ lookup('ansible.builtin.env','VMWARE_USER') }}"
+            password: "{{ lookup('ansible.builtin.env','VMWARE_PASSWORD') }}"
+            validate_certs: true
+            esxi_hostname: "{{ esxi_hostname }}"
+            schema: vsphere
+            properties: [runtime.connectionState, runtime.powerState, runtime.inMaintenanceMode]
+          register: raw
+          no_log: true
+        - name: Select runtime facts privately
+          ansible.builtin.set_fact:
+            host_runtime: "{{ raw.ansible_facts.runtime }}"
+          no_log: true
+      rescue:
+        - name: Report query failure
+          ansible.builtin.fail:
+            msg: vCenter read failed; verify identity, certificate trust, ESXi name and permissions.
+    - name: Load fixture
+      ansible.builtin.set_fact:
+        host_runtime: "{{ mock_facts.runtime }}"
+      when: mode == 'mock'
+    - name: Check runtime state without modifying host
+      ansible.builtin.set_fact:
+        flagged: "{{ (host_runtime.connectionState | default('unknown')) != 'connected' or (host_runtime.powerState | default('unknown')) != 'poweredOn' or (host_runtime.inMaintenanceMode | default(true)) }}"
+    - name: Validate mock
+      ansible.builtin.assert:
+        that: flagged is sameas false
+      when: mode == 'mock'
+    - name: Report aggregate host attention indicator
+      ansible.builtin.debug:
+        msg: "Mode={{ mode }}; host runtime attention={{ flagged }}. Runtime state is not storage, network or VM availability proof."

@@ -1,0 +1,65 @@
+---
+- name: IOS XE ospf-neighbor-health read-only report
+  hosts: all
+  gather_facts: false
+  serial: 1
+  vars:
+    mode: mock
+    confirm_live: false
+    approved_hosts: []
+    ansible_host_key_checking: true
+    ansible_host_key_auto_add: false
+    expected_neighbors: [192.0.2.1, 192.0.2.2]
+    mock_output: |
+      Neighbor ID Pri State Dead Time Address Interface
+      192.0.2.1 1 FULL/DR 00:00:35 10.60.1.1 GigabitEthernet0/0
+      192.0.2.2 1 2WAY/DROTHER 00:00:31 10.60.1.2 GigabitEthernet0/0
+    row_pattern: '(?m)^([0-9]+(?:\.[0-9]+){3})[ \t]+[0-9]+[ \t]+([^ \t\r\n]+)'
+  tasks:
+    - name: Gate explicit expected peers and read scope
+      ansible.builtin.assert:
+        that:
+          - mode in ['mock','read']
+          - mode == 'mock' or (confirm_live is sameas true and not ansible_check_mode and approved_hosts is sequence and approved_hosts is not string and approved_hosts is not mapping and inventory_hostname in approved_hosts and inventory_hostname not in ['localhost','127.0.0.1'])
+          - expected_neighbors is sequence and expected_neighbors is not string and expected_neighbors is not mapping and expected_neighbors | length > 0
+    - name: Read approved device only
+      when: mode == 'read'
+      block:
+        - name: Query neighbor summary without modifying settings
+          cisco.ios.ios_command:
+            commands: ['show ip ospf neighbor']
+          register: raw
+          no_log: true
+        - name: Capture private text
+          ansible.builtin.set_fact:
+            neighbor_text: "{{ raw.stdout[0] }}"
+          no_log: true
+      rescue:
+        - name: Stop on read failure
+          ansible.builtin.fail:
+            msg: Neighbor query failed; verify AAA, host key, reachability and device platform.
+    - name: Load offline mock data
+      ansible.builtin.set_fact:
+        neighbor_text: "{{ mock_output }}"
+      when: mode == 'mock'
+    - name: Parse only neighbor and state columns
+      ansible.builtin.set_fact:
+        records: "{{ neighbor_text | regex_findall(row_pattern) }}"
+        healthy: []
+      no_log: true
+    - name: Record healthy adjacency candidates
+      ansible.builtin.set_fact:
+        healthy: "{{ healthy + [item.0] }}"
+      loop: "{{ records }}"
+      when: item.1 is match('^FULL/')
+      no_log: true
+    - name: Compare expected peers to healthy peers including missing rows
+      ansible.builtin.set_fact:
+        findings: "{{ expected_neighbors | difference(healthy) | length }}"
+    - name: Assert mock detects one issue
+      ansible.builtin.assert:
+        that: findings | int == 1
+      when: mode == 'mock'
+    - name: Report aggregate without neighbor names
+      ansible.builtin.debug:
+        msg: "Mode={{ mode }}; expected={{ expected_neighbors | length }}; flagged={{ findings }}; parser applies to IOS XE IPv4 summary format only."

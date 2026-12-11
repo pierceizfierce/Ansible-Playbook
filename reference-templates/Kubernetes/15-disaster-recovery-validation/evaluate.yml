@@ -1,0 +1,20 @@
+---
+- name: Reset per-cluster healthy object sets
+  ansible.builtin.set_fact:
+    ready_deployments: []
+    bound_pvcs: []
+- name: Record expected deployment candidates with available replicas
+  ansible.builtin.set_fact:
+    ready_deployments: "{{ ready_deployments + [item.metadata.name] }}"
+  loop: "{{ cluster_result['items'] }}"
+  when: item.kind == 'Deployment' and (item.spec.replicas | default(0)) > 0 and (item.status.availableReplicas | default(0)) >= item.spec.replicas
+  no_log: true
+- name: Record bound PVC candidates
+  ansible.builtin.set_fact:
+    bound_pvcs: "{{ bound_pvcs + [item.metadata.name] }}"
+  loop: "{{ cluster_result['items'] }}"
+  when: item.kind == 'PersistentVolumeClaim' and (item.status.phase | default('Unknown')) == 'Bound'
+  no_log: true
+- name: Accumulate missing or unhealthy required object counts
+  ansible.builtin.set_fact:
+    counts: "{{ counts + [(expected_deployments | difference(ready_deployments) | length) + (expected_pvcs | difference(bound_pvcs) | length)] }}"

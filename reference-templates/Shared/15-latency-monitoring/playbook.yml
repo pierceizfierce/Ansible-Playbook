@@ -1,0 +1,48 @@
+---
+- name: Read bounded ICMP latency and loss snapshot
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    mode: mock
+    confirm_live: false
+    target_ipv4: 192.0.2.10
+    average_threshold_ms: 100
+    mock_output: |
+      5 packets transmitted, 4 received, 20% packet loss, time 4000ms
+      rtt min/avg/max/mdev = 12.3/35.0/80.1/5.0 ms
+  tasks:
+    - name: Scope bounded probe and threshold
+      ansible.builtin.assert:
+        that:
+          - mode in ['mock','read']
+          - mode == 'mock' or (confirm_live is sameas true and not ansible_check_mode)
+          - target_ipv4 is match('^[0-9]{1,3}(\.[0-9]{1,3}){3}$')
+          - target_ipv4.split('.') | map('int') | max <= 255
+          - average_threshold_ms is integer and average_threshold_ms >= 1 and average_threshold_ms <= 10000
+    - name: Run five bounded ICMP requests (no flood)
+      ansible.builtin.command:
+        argv: [ping, '-4', '-n', '-c', '5', '-W', '2', "{{ target_ipv4 }}"]
+      environment: {LC_ALL: C}
+      when: mode == 'read'
+      register: raw
+      timeout: 15
+      changed_when: false
+      failed_when: false
+      no_log: true
+    - name: Extract only statistics, never target data
+      ansible.builtin.set_fact:
+        stats: "{{ mock_output if mode == 'mock' else raw.stdout | default('') }}"
+      no_log: true
+    - name: Parse iputils loss and average RTT
+      ansible.builtin.set_fact:
+        loss_values: "{{ stats | regex_findall('([0-9.]+)% packet loss') }}"
+        rtt_values: "{{ stats | regex_findall('min/avg/max/mdev = [0-9.]+/([0-9.]+)/[0-9.]+/[0-9.]+ ms') }}"
+      no_log: true
+    - name: Verify fixture
+      ansible.builtin.assert:
+        that: loss_values == ['20'] and rtt_values == ['35.0']
+      when: mode == 'mock'
+    - name: Report loss and RTT without claiming path health
+      ansible.builtin.debug:
+        msg: "Average RTT={{ rtt_values[0] if rtt_values | length else 'unknown' }} ms; loss={{ loss_values[0] if loss_values | length else 'unknown' }}%; threshold breach={{ (rtt_values[0] | float > average_threshold_ms) if rtt_values | length else 'unknown' }}. ICMP is not application health."
