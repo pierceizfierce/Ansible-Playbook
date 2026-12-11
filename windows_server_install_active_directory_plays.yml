@@ -1,81 +1,41 @@
-- name: Install AD DS Role
+---
+# Explicitly gated lab domain operations; credentials come from encrypted inventory.
+- name: Prepare domain controller role
   hosts: domain_controllers
-  gather_facts: no
+  gather_facts: false
+  vars:
+    approved_change: false
+  pre_tasks:
+    - name: Require owner approval
+      ansible.builtin.assert:
+        that: approved_change | bool
   tasks:
-    - name: Install AD DS Role
-      win_feature:
+    - name: Install AD DS feature
+      ansible.windows.win_feature:
         name: AD-Domain-Services
         state: present
-- name: Promote to Domain Controller
-  hosts: domain_controllers
-  gather_facts: no
-  tasks:
-    - name: Promote to Domain Controller
-      win_shell: |
-        Install-ADDSForest -DomainName "example.com" -SafeModeAdministratorPassword (ConvertTo-SecureString $env:LAB_DSRM_PASSWORD -AsPlainText -Force) -Force
+    - name: Ensure approved domain exists
+      microsoft.ad.domain:
+        dns_domain_name: "{{ lab_domain_name }}"
+        safe_mode_password: "{{ vault_safe_mode_password }}"
+        reboot: false
       no_log: true
-      environment:
-        LAB_DSRM_PASSWORD: "{{ lookup('ansible.builtin.env', 'LAB_DSRM_PASSWORD', default=undef()) }}"
-      vars:
-        ansible_user: Administrator
-        ansible_password: "{{ lookup('ansible.builtin.env', 'LAB_WINDOWS_PASSWORD', default=undef()) }}"
-- name: Join Member Servers to Domain
+- name: Join approved member servers
   hosts: member_servers
-  gather_facts: no
+  gather_facts: false
+  vars:
+    approved_change: false
+  pre_tasks:
+    - name: Require owner approval
+      ansible.builtin.assert:
+        that: approved_change | bool
   tasks:
-    - name: Join Server to Domain
-      no_log: true
-      win_domain_membership:
-        name: example.com
+    - name: Join domain using supported membership module
+      microsoft.ad.membership:
+        dns_domain_name: "{{ lab_domain_name }}"
+        domain_admin_user: "{{ vault_domain_admin_user }}"
+        domain_admin_password: "{{ vault_domain_admin_password }}"
         state: domain
-        dns_domain_name: example.com
-        dns_servers:
-          - 192.168.1.2  # IP of one of the domain controllers
-        username: Administrator
-        password: "{{ lookup('ansible.builtin.env', 'LAB_DOMAIN_JOIN_PASSWORD', default=undef()) }}"
-
-- name: Create Group Policy Object
-  hosts: domain_controllers
-  gather_facts: no
-  tasks:
-    - name: Create GPO
-      win_shell: |
-        $GPOName = "MyGPO"  # Specify your GPO name
-        $OU = "OU=YourOU,DC=example,DC=com"  # Specify the Organizational Unit (OU) where you want to link the GPO
-
-        New-GPO -Name $GPOName
-        $GPO = Get-GPO -Name $GPOName
-        New-GPLink -Name $GPOName -Target $OU -LinkEnabled Yes
-      become: yes
-      become_user: Administrator  # Use an account with sufficient AD permissions
-      become_method: runas
-
-- name: Apply GPO
-  hosts: domain_controllers
-  gather_facts: no
-  tasks:
-    - name: Apply GPO to an OU
-      win_shell: |
-        $GPOName = "MyGPO"  # Specify your GPO name
-        $OU = "OU=YourOU,DC=example,DC=com"  # Specify the OU to which you want to link the GPO
-
-        Invoke-GPUpdate -Force
-      become: yes
-      become_user: Administrator  # Use an account with sufficient AD permissions
-      become_method: runas
-
-- name: Configure DNS on Windows Servers
-  hosts: windows_servers
-  gather_facts: no
-  tasks:
-    - name: Set DNS Server Address
-      win_dns_client:
-        adapter_names:
-          - Ethernet  # Adapt this to match your network interface name
-        ipv4_addresses:
-          - 192.168.1.2  # Replace with the desired DNS server IP address
-        register: dns_client_result
-
-    - name: Verify DNS Configuration
-      debug:
-        var: dns_client_result
+        reboot: false
+      no_log: true
+    # Reboots, DNS changes and GPO linking require separately reviewed change plans.

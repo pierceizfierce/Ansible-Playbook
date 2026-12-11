@@ -1,0 +1,10 @@
+---
+collections:
+  - name: ansible.netcommon
+    version: "8.2.0"
+  - name: cisco.ios
+    version: "11.1.1"
+  - name: ansible.windows
+    version: "3.3.0"
+  - name: microsoft.ad
+    version: "1.10.0"

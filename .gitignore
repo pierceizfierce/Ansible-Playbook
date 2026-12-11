@@ -33,3 +33,7 @@ vault_password*
 
 # Private interview preparation notes (never publish)
 *[Ii][Nn][Tt][Ee][Rr][Vv][Ii][Ee][Ww]*.[Mm][Dd]
+
+# Bare generated plan and kubeconfig files
+tfplan
+kubeconfig

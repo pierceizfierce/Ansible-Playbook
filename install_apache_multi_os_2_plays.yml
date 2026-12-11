@@ -1,25 +1,21 @@
 ---
-#use this when there are specific OS's to target
-
-- hosts: all
+- name: Install Apache and PHP on supported distribution
+  hosts: web_servers
   become: true
+  gather_facts: true
   tasks:
-
-  - name: Update Ubuntu and Install Apache/PHP
-    apt:
-      name:
-        - apache2
-        - libapache2-mod-php
-      state: latest
-      update_cache: yes
-    when: ansible_distribution in ["Debian","Ubuntu"]
-
-  - name: update CentOS and install apache/php
-    dnf:
-       name:
+    - name: Install Debian family packages
+      ansible.builtin.apt:
+        name:
+          - apache2
+          - libapache2-mod-php
+        state: present
+        update_cache: true
+      when: ansible_os_family == 'Debian'
+    - name: Install Red Hat family packages
+      ansible.builtin.dnf:
+        name:
           - httpd
           - php
-       state: latest
-        update_cache: yes
-    when: ansible_distribution == "CentOS"
-
+        state: present
+      when: ansible_os_family == 'RedHat'
