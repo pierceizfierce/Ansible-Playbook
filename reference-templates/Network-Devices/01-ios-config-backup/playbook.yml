@@ -1,0 +1,71 @@
+---
+- name: Back up an approved IOS or IOS XE running configuration
+  hosts: all
+  gather_facts: false
+  serial: 1
+  any_errors_fatal: true
+  vars:
+    mode: render
+    confirm_live: false
+    approved_hosts: []
+    # Explicit connection controls; keep the verified host key in known_hosts.
+    ansible_host_key_checking: true
+    ansible_host_key_auto_add: false
+    # Must be an existing private Linux directory outside all repositories.
+    backup_directory: /home/atlas/private-network-backups
+  tasks:
+    - name: Gate before SSH or local file creation
+      ansible.builtin.assert:
+        that:
+          - mode in ['render','read']
+          - mode == 'render' or (confirm_live is sameas true and not ansible_check_mode and approved_hosts is sequence and approved_hosts is not string and approved_hosts is not mapping and inventory_hostname in approved_hosts and inventory_hostname not in ['localhost','127.0.0.1'])
+          - backup_directory is match('^/home/[A-Za-z0-9_-]+/private-network-backups$')
+          - inventory_hostname is match('^[A-Za-z0-9_.-]+$')
+    - name: Display offline intent
+      ansible.builtin.debug:
+        msg: Would read running-config and save privately on the controller; render makes no connection.
+      when: mode == 'render'
+    - name: End offline host
+      ansible.builtin.meta: end_host
+      when: mode == 'render'
+    - name: Verify private backup directory on controller
+      ansible.builtin.stat:
+        path: "{{ backup_directory }}"
+        follow: false
+      delegate_to: localhost
+      register: backup_dir
+    - name: Require owned 0700 directory (no symlinks)
+      ansible.builtin.assert:
+        that:
+          - backup_dir.stat.isdir | default(false)
+          - not (backup_dir.stat.islnk | default(false))
+          - backup_dir.stat.mode == '0700'
+          - backup_dir.stat.pw_name == lookup('ansible.builtin.env','USER')
+    - name: Read approved IOS running configuration
+      cisco.ios.ios_command:
+        commands: [show running-config]
+      register: captured
+      no_log: true
+    - name: Require nonempty output before saving
+      ansible.builtin.assert:
+        that: captured.stdout[0] | length > 0
+      no_log: true
+    - name: Reserve unique controller file
+      ansible.builtin.tempfile:
+        state: file
+        path: "{{ backup_directory }}"
+        prefix: "{{ inventory_hostname }}-"
+        suffix: .cfg
+      delegate_to: localhost
+      register: backup_file
+      no_log: true
+    - name: Write captured configuration only to reserved file
+      ansible.builtin.copy:
+        dest: "{{ backup_file.path }}"
+        content: "{{ captured.stdout[0] }}\n"
+        mode: '0600'
+      delegate_to: localhost
+      no_log: true
+    - name: Report completion without config or filename
+      ansible.builtin.debug:
+        msg: Private backup saved. Validate against restore requirements separately.

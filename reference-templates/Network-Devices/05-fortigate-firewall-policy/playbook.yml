@@ -1,0 +1,46 @@
+---
+- name: Render disabled FortiGate policy candidate for review
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    mode: render
+    policy_id: 120
+    source_interface: atlas-lan
+    destination_interface: atlas-hybrid
+    source_object: atlas-clients-10-60-10
+    destination_object: atlas-app-10-20-10
+  tasks:
+    - name: Reject live execution and reserved or broad objects
+      ansible.builtin.assert:
+        that:
+          - mode == 'render'
+          - policy_id is integer and policy_id >= 1 and policy_id <= 100000
+          - source_interface != destination_interface
+    - name: Validate all object names before rendering commands
+      ansible.builtin.assert:
+        that:
+          - item is match('^[A-Za-z0-9_-]{1,35}$')
+          - item | lower not in ['all','any']
+      loop: ["{{ source_interface }}", "{{ destination_interface }}", "{{ source_object }}", "{{ destination_object }}"]
+    - name: Build disabled policy candidate, no broad access or source NAT
+      ansible.builtin.set_fact:
+        candidate: |
+          config firewall policy
+            edit {{ policy_id }}
+              set name "atlas-lab-https"
+              set status disable
+              set srcintf "{{ source_interface }}"
+              set dstintf "{{ destination_interface }}"
+              set srcaddr "{{ source_object }}"
+              set dstaddr "{{ destination_object }}"
+              set action accept
+              set schedule "always"
+              set service "HTTPS"
+              set nat disable
+              set logtraffic all
+            next
+          end
+    - name: Display candidate for human review only
+      ansible.builtin.debug:
+        var: candidate

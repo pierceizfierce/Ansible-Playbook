@@ -1,0 +1,59 @@
+---
+- name: Validate one Kubernetes deployment rollout snapshot
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    mode: mock
+    confirm_live: false
+    kubeconfig: /home/atlas/.kube/lab-config
+    kube_context: atlas-lab
+    kube_namespace: atlas-lab
+    deployment: atlas-app
+    mock_deployment:
+      metadata: {generation: 3}
+      spec: {replicas: 3}
+      status: {observedGeneration: 3, updatedReplicas: 3, availableReplicas: 2}
+  tasks:
+    - name: Scope approved deployment and read authorization
+      ansible.builtin.assert:
+        that:
+          - mode in ['mock','read']
+          - mode == 'mock' or (confirm_live is sameas true and not ansible_check_mode)
+          - kubeconfig is match('^/')
+          - kube_context | length > 0
+          - kube_namespace is match('^[a-z0-9]([-a-z0-9]*[a-z0-9])?$')
+          - deployment is match('^[a-z0-9]([-a-z0-9]*[a-z0-9])?$')
+    - name: Read deployment snapshot only
+      when: mode == 'read'
+      block:
+        - name: Get approved deployment JSON
+          ansible.builtin.command:
+            argv: [kubectl, '--kubeconfig', "{{ kubeconfig }}", '--context', "{{ kube_context }}", '--namespace', "{{ kube_namespace }}", '--request-timeout=20s', get, deployment, "{{ deployment }}", '-o', json]
+          register: raw
+          timeout: 30
+          changed_when: false
+          no_log: true
+        - name: Parse privately
+          ansible.builtin.set_fact:
+            obj: "{{ raw.stdout | from_json }}"
+          no_log: true
+      rescue:
+        - name: Stop on retrieval error
+          ansible.builtin.fail:
+            msg: Deployment read failed; verify context, namespace, RBAC and API health.
+    - name: Load mock deployment
+      ansible.builtin.set_fact:
+        obj: "{{ mock_deployment }}"
+      when: mode == 'mock'
+    - name: Check observed generation, updated and available counts
+      ansible.builtin.set_fact:
+        healthy: "{{ (obj.spec.replicas | default(0)) > 0 and (obj.status.observedGeneration | default(-1)) >= obj.metadata.generation and (obj.status.updatedReplicas | default(0)) == obj.spec.replicas and (obj.status.availableReplicas | default(0)) >= obj.spec.replicas }}"
+      no_log: true
+    - name: Verify incomplete mock rollout detected
+      ansible.builtin.assert:
+        that: healthy is sameas false
+      when: mode == 'mock'
+    - name: Report status only
+      ansible.builtin.debug:
+        msg: "Mode={{ mode }}; rollout snapshot healthy={{ healthy }}. Validate endpoints/application separately."

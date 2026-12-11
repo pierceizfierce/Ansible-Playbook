@@ -1,0 +1,57 @@
+---
+- name: GCP read-only VM inventory
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    # Synthetic records; live access must be explicitly authorized.
+    mode: mock
+    confirm_live: false
+    gcp_project: atlas-demo-project
+    mock_response: '[{"status": "RUNNING"}, {"status": "TERMINATED"}]'
+  tasks:
+    - name: Validate mode and explicit scope
+      ansible.builtin.assert:
+        that:
+          - mode in ['mock', 'read']
+          - mode == 'mock' or (confirm_live is sameas true and not ansible_check_mode)
+          - gcp_project is match('^[a-z][a-z0-9-]{4,28}[a-z0-9]$')
+    - name: Read approved cloud scope
+      when: mode == 'read'
+      block:
+        - name: Call read-only cloud CLI without a shell
+          ansible.builtin.command:
+            argv:
+              - "gcloud"
+              - "compute"
+              - "instances"
+              - "list"
+              - "--project"
+              - "{{ gcp_project }}"
+              - "--limit=100"
+              - "--format=json(status)"
+              - "--quiet"
+          register: raw
+          changed_when: false
+          timeout: 60
+          no_log: true
+        - name: Parse the projected list
+          ansible.builtin.set_fact:
+            records: "{{ raw.stdout | from_json }}"
+          no_log: true
+      rescue:
+        - name: Report sanitized failure
+          ansible.builtin.fail:
+            msg: VM inventory failed; check CLI, identity, permissions and scope.
+    - name: Load synthetic records
+      ansible.builtin.set_fact:
+        records: "{{ mock_response | from_json }}"
+      when: mode == 'mock'
+    - name: Validate list and mock count
+      ansible.builtin.assert:
+        that:
+          - records is sequence and records is not string and records is not mapping
+          - mode != 'mock' or records | length == 2
+    - name: Report aggregate inventory only
+      ansible.builtin.debug:
+        msg: "Mode={{ mode }}; returned virtual machines={{ records | length }}. Empty or partial results are inconclusive."

@@ -1,0 +1,94 @@
+---
+- name: Review or update description on an approved REST resource
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    mode: render
+    confirm_live: false
+    change_reviewed: false
+    api_host: api.lab.example
+    resource_id: atlas-interface-10
+    description_value: atlas-lab-uplink
+  tasks:
+    - name: Require explicit scope and change approval
+      ansible.builtin.assert:
+        that:
+          - mode in ['render','apply']
+          - mode == 'render' or (confirm_live is sameas true and change_reviewed is sameas true and not ansible_check_mode)
+          - api_host is match('^[A-Za-z0-9.-]+$')
+          - resource_id is match('^[A-Za-z0-9_-]+$')
+          - description_value is match('^[A-Za-z0-9_-]{1,64}$')
+    - name: Perform optimistic-concurrency update only when authorized
+      when: mode == 'apply'
+      block:
+        - name: Require token externally
+          ansible.builtin.assert:
+            that: lookup('ansible.builtin.env','ATLAS_API_TOKEN') | length > 0
+          no_log: true
+        - name: Read actual resource before altering it
+          ansible.builtin.uri:
+            url: "https://{{ api_host }}/v1/interfaces/{{ resource_id }}"
+            method: GET
+            headers:
+              Authorization: "Bearer {{ lookup('ansible.builtin.env','ATLAS_API_TOKEN') }}"
+            validate_certs: true
+            follow_redirects: none
+            use_netrc: false
+            use_proxy: false
+            return_content: true
+            status_code: [200]
+            timeout: 15
+          no_log: true
+          register: before
+        - name: Require strong ETag and expected response contract
+          ansible.builtin.assert:
+            that:
+              - before.etag is defined and before.etag is match('^".*"$')
+              - before.json.description is defined
+          no_log: true
+        - name: Patch narrowly scoped field only if resource is unchanged
+          ansible.builtin.uri:
+            url: "https://{{ api_host }}/v1/interfaces/{{ resource_id }}"
+            method: PATCH
+            headers:
+              Authorization: "Bearer {{ lookup('ansible.builtin.env','ATLAS_API_TOKEN') }}"
+              If-Match: "{{ before.etag }}"
+            body_format: json
+            body:
+              description: "{{ description_value }}"
+            validate_certs: true
+            follow_redirects: none
+            use_netrc: false
+            use_proxy: false
+            status_code: [200, 204]
+            timeout: 15
+          when: before.json.description != description_value
+          no_log: true
+          changed_when: true
+        - name: Read after change and verify exact intended value
+          ansible.builtin.uri:
+            url: "https://{{ api_host }}/v1/interfaces/{{ resource_id }}"
+            method: GET
+            headers:
+              Authorization: "Bearer {{ lookup('ansible.builtin.env','ATLAS_API_TOKEN') }}"
+            validate_certs: true
+            follow_redirects: none
+            use_netrc: false
+            use_proxy: false
+            return_content: true
+            status_code: [200]
+            timeout: 15
+          register: after
+          no_log: true
+        - name: Assert post-change state
+          ansible.builtin.assert:
+            that: after.json.description == description_value
+          no_log: true
+      rescue:
+        - name: Stop on conflict or verification failure
+          ansible.builtin.fail:
+            msg: API contract, concurrency, authentication or verification failed. Read actual state before retry or reviewed rollback.
+    - name: Report outcome without resource data
+      ansible.builtin.debug:
+        msg: "Mode={{ mode }}; render sends no requests."

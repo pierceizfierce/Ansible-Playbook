@@ -1,0 +1,22 @@
+---
+- name: Render Aruba AOS-CX VLAN candidate
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    mode: render
+    vlan_id: 120
+    vlan_name: ATLAS-LAB
+  tasks:
+    - name: Validate VLAN and reject any device action
+      ansible.builtin.assert:
+        that:
+          - mode == 'render'
+          - vlan_id is integer and vlan_id >= 2 and vlan_id <= 4094
+          - vlan_name is match('^[A-Za-z0-9_-]{1,32}$')
+    - name: Construct exact AOS-CX candidate commands (no execution)
+      ansible.builtin.set_fact:
+        candidate: ["vlan {{ vlan_id }}", "name {{ vlan_name }}", "exit"]
+    - name: Report candidate only
+      ansible.builtin.debug:
+        var: candidate

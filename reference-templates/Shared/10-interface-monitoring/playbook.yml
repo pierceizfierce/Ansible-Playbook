@@ -1,0 +1,58 @@
+---
+- name: Read Linux interface state and counter snapshot
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    mode: mock
+    confirm_live: false
+    interface_name: eth0
+    mock_response: '[{"operstate":"UP","stats64":{"rx":{"errors":1,"dropped":2},"tx":{"errors":0,"dropped":0}}}]'
+  tasks:
+    - name: Gate local read and validate interface name
+      ansible.builtin.assert:
+        that:
+          - mode in ['mock','read']
+          - mode == 'mock' or (confirm_live is sameas true and not ansible_check_mode)
+          - interface_name is match('^[A-Za-z0-9_.-]{1,15}$')
+    - name: Query the explicitly approved interface
+      when: mode == 'read'
+      block:
+        - name: Read link stats without changing interface
+          ansible.builtin.command:
+            argv: [ip, '-j', '-s', link, show, dev, "{{ interface_name }}"]
+          timeout: 10
+          changed_when: false
+          no_log: true
+          register: raw
+        - name: Parse link records
+          ansible.builtin.set_fact:
+            records: "{{ raw.stdout | from_json }}"
+          no_log: true
+      rescue:
+        - name: Return sanitized error
+          ansible.builtin.fail:
+            msg: Interface query failed; check Linux iproute2 and interface name.
+    - name: Load mock record
+      ansible.builtin.set_fact:
+        records: "{{ mock_response | from_json }}"
+      when: mode == 'mock'
+    - name: Require exactly one link and stats64
+      ansible.builtin.assert:
+        that:
+          - records | length == 1
+          - records[0].stats64 is defined
+    - name: Summarize counters without IP addresses or MAC values
+      ansible.builtin.set_fact:
+        rx_errors: "{{ records[0].stats64.rx.errors }}"
+        tx_errors: "{{ records[0].stats64.tx.errors }}"
+        rx_dropped: "{{ records[0].stats64.rx.dropped }}"
+        tx_dropped: "{{ records[0].stats64.tx.dropped }}"
+        operstate: "{{ records[0].operstate | default('UNKNOWN') }}"
+    - name: Validate mock fixture
+      ansible.builtin.assert:
+        that: rx_errors | int == 1 and rx_dropped | int == 2
+      when: mode == 'mock'
+    - name: Report cumulative counter snapshot
+      ansible.builtin.debug:
+        msg: "State={{ operstate }}; rx_errors={{ rx_errors }}; tx_errors={{ tx_errors }}; rx_drops={{ rx_dropped }}; tx_drops={{ tx_dropped }}. Compare deltas over time; never reset counters automatically."

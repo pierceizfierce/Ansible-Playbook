@@ -1,0 +1,26 @@
+# Comment-only YAML option reference; not a runnable playbook.
+ # The moduleâ€™s official docs define conflicts, defaults and examples.
+# ansible.builtin.assert:
+#   fail_msg:  # str; required=no ; default="not specified"; choices=[]
+#   quiet:  # bool; required=no ; default=false; choices=[]
+#   success_msg:  # str; required=no ; default="not specified"; choices=[]
+#   that:  # list; required=yes ; default="not specified"; choices=[]
+# ansible.builtin.debug:
+#   msg:  # str; required=no ; default="Hello world!"; choices=[]
+#   var:  # str; required=no ; default="not specified"; choices=[]
+#   verbosity:  # int; required=no ; default=0; choices=[]
+# ansible.builtin.fail:
+#   msg:  # str; required=no ; default="Failed as requested from task"; choices=[]
+# ansible.builtin.wait_for:
+#   active_connection_states:  # list; required=no ; default=["ESTABLISHED","FIN_WAIT1","FIN_WAIT2","SYN_RECV","SYN_SENT","TIME_WAIT"]; choices=[]
+#   connect_timeout:  # int; required=no ; default=5; choices=[]
+#   delay:  # int; required=no ; default=0; choices=[]
+#   exclude_hosts:  # list; required=no ; default="not specified"; choices=[]
+#   host:  # str; required=no ; default="127.0.0.1"; choices=[]
+#   msg:  # str; required=no ; default="not specified"; choices=[]
+#   path:  # path; required=no ; default="not specified"; choices=[]
+#   port:  # int; required=no ; default="not specified"; choices=[]
+#   search_regex:  # str; required=no ; default="not specified"; choices=[]
+#   sleep:  # int; required=no ; default=1; choices=[]
+#   state:  # str; required=no ; default="started"; choices=["absent","drained","present","started","stopped"]
+#   timeout:  # int; required=no ; default=300; choices=[]

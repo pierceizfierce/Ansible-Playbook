@@ -1,0 +1,26 @@
+# Comment-only YAML option reference; not a runnable playbook.
+ # The moduleâ€™s official docs define conflicts, defaults and examples.
+# ansible.builtin.assert:
+#   fail_msg:  # str; required=no ; default="not specified"; choices=[]
+#   quiet:  # bool; required=no ; default=false; choices=[]
+#   success_msg:  # str; required=no ; default="not specified"; choices=[]
+#   that:  # list; required=yes ; default="not specified"; choices=[]
+# ansible.builtin.debug:
+#   msg:  # str; required=no ; default="Hello world!"; choices=[]
+#   var:  # str; required=no ; default="not specified"; choices=[]
+#   verbosity:  # int; required=no ; default=0; choices=[]
+# ansible.builtin.fail:
+#   msg:  # str; required=no ; default="Failed as requested from task"; choices=[]
+# ansible.builtin.set_fact:
+#   cacheable:  # bool; required=no ; default=false; choices=[]
+#   key_value:  # unspecified; required=yes ; default="not specified"; choices=[]
+# ansible.builtin.slurp:
+#   src:  # path; required=yes ; default="not specified"; choices=[]
+# ansible.builtin.stat:
+#   checksum_algorithm:  # str; required=no ; default="sha1"; choices=["md5","sha1","sha224","sha256","sha384","sha512"]
+#   follow:  # bool; required=no ; default=false; choices=[]
+#   get_attributes:  # bool; required=no ; default=true; choices=[]
+#   get_checksum:  # bool; required=no ; default=true; choices=[]
+#   get_mime:  # bool; required=no ; default=true; choices=[]
+#   get_selinux_context:  # bool; required=no ; default=false; choices=[]
+#   path:  # path; required=yes ; default="not specified"; choices=[]

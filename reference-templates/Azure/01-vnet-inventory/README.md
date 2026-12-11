@@ -1,0 +1,11 @@
+# Azure â€” Vnet Inventory
+
+Native YAML playbook using the approved provider CLI and read-only credentials; a default mock run needs no cloud account.
+
+- `ansible-playbook -i localhost, playbook.yml --syntax-check`
+- `ansible-playbook -i localhost, playbook.yml`
+- Live mode needs `mode=read` and typed YAML/JSON `confirm_live: true`, plus the approved explicit scope. Do not run against production without approval.
+
+Cloud CLI must be installed and authenticated separately. Raw response is suppressed; records may be partial; GCP routes exclude dynamic learned routes. See [official CLI reference](https://learn.microsoft.com/en-us/cli/azure/network/vnet).
+
+See `MODULE-OPTIONS.md` and comment-only `module-options.yml` for the installed version’s module parameters.

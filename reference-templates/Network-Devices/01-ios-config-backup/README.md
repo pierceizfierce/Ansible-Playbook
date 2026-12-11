@@ -1,0 +1,5 @@
+# Network device configuration backup (Cisco IOS/IOS XE)
+
+Read-only `show running-config` via `cisco.ios.ios_command`; adapt command and module to other vendors. Install pinned collections using `ansible-galaxy collection install -r requirements.yml`. Default render against localhost never connects. Live read requires reviewed inventory, SSH host-key validation with no auto-accept, approved authorized read-only AAA access, `mode: read`, typed `confirm_live: true`, approved_hosts list and existing controller-owned 0700 Linux directory outside Git. Use encrypted storage and retention/access policy; running-config can contain secrets. Files are unique and 0600; no logs expose configuration. Leading symlink ancestors must be reviewed by operator. Backup is not proof of restorability; verify integrity separately. [Official IOS module](https://docs.ansible.com/projects/ansible/latest/collections/cisco/ios/ios_command_module.html).
+
+See `MODULE-OPTIONS.md` and comment-only `module-options.yml` for the installed versionâ€™s module parameters.

@@ -1,0 +1,49 @@
+---
+- name: Compare private DNS resolution across approved hybrid resolvers
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    mode: render
+    confirm_live: false
+    fqdn: app.lab.example
+    # RFC 5737 documentation and illustrative RFC1918 private address.
+    resolvers: [192.0.2.53, 198.51.100.53]
+    expected_ipv4: 10.60.10.25
+  tasks:
+    - name: Validate mode, FQDN and bounded resolver list
+      ansible.builtin.assert:
+        that:
+          - mode in ['render', 'read']
+          - mode == 'render' or (confirm_live is sameas true and not ansible_check_mode)
+          - fqdn is match('^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?\.[A-Za-z0-9]+$')
+          - resolvers is sequence and resolvers is not string and resolvers | length > 0 and resolvers | length <= 5
+          - expected_ipv4 is match('^[0-9]{1,3}(\.[0-9]{1,3}){3}$')
+    - name: Reject invalid resolver arguments before calling dig
+      ansible.builtin.assert:
+        that: item is match('^[0-9]{1,3}(\.[0-9]{1,3}){3}$')
+      loop: "{{ resolvers }}"
+    - name: Resolve only on approved endpoints
+      when: mode == 'read'
+      block:
+        - name: Perform bounded DNS query per resolver
+          ansible.builtin.command:
+            argv: [dig, "@{{ item }}", "+timeout=3", "+tries=1", "+short", "{{ fqdn }}.", A]
+          loop: "{{ resolvers }}"
+          register: lookup_results
+          changed_when: false
+          timeout: 10
+          no_log: true
+        - name: Validate expected answer across resolvers
+          ansible.builtin.assert:
+            that: expected_ipv4 in item.stdout_lines
+            fail_msg: Expected A record not returned; check conditional forwarding, zones and routing.
+          loop: "{{ lookup_results.results }}"
+          no_log: true
+      rescue:
+        - name: Report sanitized DNS error
+          ansible.builtin.fail:
+            msg: DNS check failed. Verify DNS transport, forwarding and private zone ownership.
+    - name: Report scope without disclosing DNS data
+      ansible.builtin.debug:
+        msg: "Mode={{ mode }}; resolvers={{ resolvers | length }}. Render does not query DNS."

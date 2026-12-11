@@ -1,0 +1,76 @@
+---
+- name: Kubernetes scoped identity audit
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    mode: mock
+    confirm_live: false
+    kubeconfig: /home/atlas/.kube/lab-config
+    kube_context: atlas-lab
+    kube_namespace: atlas-lab
+    mock_response: '{"items": [{"roleRef": {"kind": "ClusterRole", "name": "admin"}}, {"roleRef": {"kind": "ClusterRole", "name": "view"}}]}'
+  tasks:
+    - name: Require explicit approved read scope
+      ansible.builtin.assert:
+        that:
+          - mode in ['mock','read']
+          - mode == 'mock' or (confirm_live is sameas true and not ansible_check_mode)
+          - kubeconfig is match('^/')
+          - kube_context | length > 0
+          - kube_namespace is match('^[a-z0-9]([-a-z0-9]*[a-z0-9])?$')
+    - name: Read approved identity metadata only
+      when: mode == 'read'
+      block:
+        - name: Invoke read-only CLI with bounded wait
+          ansible.builtin.command:
+            argv:
+              - "kubectl"
+              - "--kubeconfig"
+              - "{{ kubeconfig }}"
+              - "--context"
+              - "{{ kube_context }}"
+              - "--namespace"
+              - "{{ kube_namespace }}"
+              - "--request-timeout=20s"
+              - "get"
+              - "rolebindings"
+              - "-o"
+              - "json"
+          timeout: 60
+          changed_when: false
+          no_log: true
+          register: raw
+        - name: Parse response without publishing metadata
+          ansible.builtin.set_fact:
+            parsed: "{{ raw.stdout | from_json }}"
+          no_log: true
+      rescue:
+        - name: Stop on read error
+          ansible.builtin.fail:
+            msg: Identity query failed; verify scope, authentication, RBAC and connectivity.
+    - name: Load offline example
+      ansible.builtin.set_fact:
+        parsed: "{{ mock_response | from_json }}"
+      when: mode == 'mock'
+    - name: Extract records
+      ansible.builtin.set_fact:
+        records: "{{ parsed['items'] }}"
+        findings: 0
+      no_log: true
+    - name: Validate response shape
+      ansible.builtin.assert:
+        that: records is sequence and records is not string and records is not mapping
+    - name: Count high-privilege indicators without modifying grants
+      ansible.builtin.set_fact:
+        findings: "{{ findings | int + 1 }}"
+      loop: "{{ records }}"
+      when: item.roleRef.kind == 'ClusterRole' and item.roleRef.name in ['cluster-admin','admin','edit']
+      no_log: true
+    - name: Assert offline finding
+      ansible.builtin.assert:
+        that: findings | int == 1
+      when: mode == 'mock'
+    - name: Report counts only
+      ansible.builtin.debug:
+        msg: "Mode={{ mode }}; records={{ records | length }}; flagged={{ findings }}. No findings does not prove least privilege."

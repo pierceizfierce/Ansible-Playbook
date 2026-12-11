@@ -1,0 +1,22 @@
+---
+- name: Render juniper-interface candidate only
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    mode: render
+    interface_name: ge-0/0/10
+    interface_description: atlas-lab-uplink
+  tasks:
+    - name: Validate mock variables and disallow any live action
+      ansible.builtin.assert:
+        that:
+          - mode == 'render'
+          - interface_name is match('^(ge|xe|et)-[0-9]+/[0-9]+/[0-9]+$')
+          - interface_description is match('^[A-Za-z0-9_-]{1,64}$')
+    - name: Construct candidate without vendor connection plugin
+      ansible.builtin.set_fact:
+        candidate: ['set interfaces {{ interface_name }} description "{{ interface_description }}"']
+    - name: Display candidate for human review
+      ansible.builtin.debug:
+        var: candidate

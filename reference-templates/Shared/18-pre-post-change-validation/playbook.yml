@@ -1,0 +1,105 @@
+---
+- name: Compare pre-change and post-change network evidence
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    mode: mock
+    confirm_live: false
+    evidence_directory: /home/atlas/private-network-backups
+    baseline_name: pre-change.json
+    post_name: post-change.json
+    expected_scope: atlas-hybrid-lab
+    required_checks: [link_up, routing_adjacency_ok, authorized_tcp_ok, unauthorized_tcp_blocked]
+    mock_pre: {scope: atlas-hybrid-lab, link_up: true, routing_adjacency_ok: true, authorized_tcp_ok: true, unauthorized_tcp_blocked: true}
+    mock_post: {scope: atlas-hybrid-lab, link_up: true, routing_adjacency_ok: true, authorized_tcp_ok: false, unauthorized_tcp_blocked: true}
+  tasks:
+    - name: Require explicit local evidence scope and safe filenames
+      ansible.builtin.assert:
+        that:
+          - mode in ['mock','read']
+          - mode == 'mock' or (confirm_live is sameas true and not ansible_check_mode)
+          - evidence_directory is match('^/home/[A-Za-z0-9_-]+/private-network-backups$')
+          - baseline_name is match('^[A-Za-z0-9_-]+\.json$')
+          - post_name is match('^[A-Za-z0-9_-]+\.json$')
+          - baseline_name != post_name
+          - expected_scope | length > 0
+          - required_checks == ['link_up', 'routing_adjacency_ok', 'authorized_tcp_ok', 'unauthorized_tcp_blocked']
+    - name: Check controlled private evidence files before reading
+      when: mode == 'read'
+      block:
+        - name: Inspect private directory
+          ansible.builtin.stat:
+            path: "{{ evidence_directory }}"
+            follow: false
+          register: parent_dir
+        - name: Require owned private directory
+          ansible.builtin.assert:
+            that: parent_dir.stat.isdir | default(false) and not (parent_dir.stat.islnk | default(false)) and parent_dir.stat.mode == '0700' and parent_dir.stat.pw_name == lookup('ansible.builtin.env','USER')
+        - name: Inspect both evidence files
+          ansible.builtin.stat:
+            path: "{{ evidence_directory }}/{{ item }}"
+            follow: false
+          loop: ["{{ baseline_name }}", "{{ post_name }}"]
+          register: checked
+          no_log: true
+        - name: Reject links or nonprivate files
+          ansible.builtin.assert:
+            that:
+              - item.stat.isreg | default(false)
+              - not (item.stat.islnk | default(false))
+              - item.stat.mode == '0600'
+              - item.stat.pw_name == lookup('ansible.builtin.env','USER')
+              - item.stat.size > 0 and item.stat.size <= 1048576
+          loop: "{{ checked.results }}"
+          no_log: true
+        - name: Load private JSON evidence
+          ansible.builtin.slurp:
+            src: "{{ evidence_directory }}/{{ item }}"
+          loop: ["{{ baseline_name }}", "{{ post_name }}"]
+          register: raw
+          no_log: true
+        - name: Decode JSON privately
+          ansible.builtin.set_fact:
+            pre: "{{ raw.results[0].content | b64decode | from_json }}"
+            post: "{{ raw.results[1].content | b64decode | from_json }}"
+          no_log: true
+      rescue:
+        - name: Stop on invalid or incomplete evidence
+          ansible.builtin.fail:
+            msg: Verify local JSON, scope, permissions and size.
+    - name: Load synthetic pre/post evidence
+      ansible.builtin.set_fact:
+        pre: "{{ mock_pre }}"
+        post: "{{ mock_post }}"
+      when: mode == 'mock'
+    - name: Match both scope identifiers
+      ansible.builtin.assert:
+        that: pre.scope == expected_scope and post.scope == expected_scope
+      no_log: true
+    - name: Initialize failed checks counter
+      ansible.builtin.set_fact:
+        pre_failed: 0
+        post_failed: 0
+    - name: Count missing or non-true baseline checks
+      ansible.builtin.set_fact:
+        pre_failed: "{{ pre_failed | int + 1 }}"
+      loop: "{{ required_checks }}"
+      when: (pre[item] | default(false)) is not sameas true
+    - name: Count missing or non-true post-change checks
+      ansible.builtin.set_fact:
+        post_failed: "{{ post_failed | int + 1 }}"
+      loop: "{{ required_checks }}"
+      when: (post[item] | default(false)) is not sameas true
+    - name: Verify mock detects degraded connectivity
+      ansible.builtin.assert:
+        that: pre_failed | int == 0 and post_failed | int == 1
+      when: mode == 'mock'
+    - name: Report independent validation result
+      ansible.builtin.debug:
+        msg: "Baseline failures={{ pre_failed }}; post-change failures={{ post_failed }}; {{ 'review/stop' if pre_failed | int > 0 or post_failed | int > 0 else 'evidence checks passed' }}. No automatic rollback."
+    - name: Require passing evidence for live validation
+      ansible.builtin.assert:
+        that: pre_failed | int == 0 and post_failed | int == 0
+        fail_msg: Pre/post evidence indicates a stop decision; follow approved rollback runbook.
+      when: mode == 'read'

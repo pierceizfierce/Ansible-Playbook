@@ -1,0 +1,58 @@
+---
+- name: Kubernetes nodes readiness report
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    mode: mock
+    confirm_live: false
+    kubeconfig: /home/atlas/.kube/lab-config
+    kube_context: atlas-lab
+    mock_response: '{"items": [{"status": {"conditions": [{"type": "Ready", "status": "True"}]}}, {"status": {"conditions": [{"type": "Ready", "status": "False"}]}}]}'
+  tasks:
+    - name: Gate Kubernetes API access
+      ansible.builtin.assert:
+        that:
+          - mode in ['mock', 'read']
+          - mode == 'mock' or (confirm_live is sameas true and not ansible_check_mode)
+          - kubeconfig is match('^/')
+          - kube_context | length > 0
+    - name: Read the chosen context only
+      when: mode == 'read'
+      block:
+        - name: Request Kubernetes resources
+          ansible.builtin.command:
+            argv: [kubectl, "--kubeconfig", "{{ kubeconfig }}", "--context", "{{ kube_context }}", "--request-timeout=20s", get, nodes, "-o", json]
+          timeout: 30
+          changed_when: false
+          no_log: true
+          register: raw
+        - name: Load API records
+          ansible.builtin.set_fact:
+            records: "{{ (raw.stdout | from_json)['items'] }}"
+          no_log: true
+      rescue:
+        - name: Fail with sanitized diagnosis
+          ansible.builtin.fail:
+            msg: Kubernetes query failed; verify context, TLS, RBAC and endpoint reachability.
+    - name: Load offline records
+      ansible.builtin.set_fact:
+        records: "{{ (mock_response | from_json)['items'] }}"
+      when: mode == 'mock'
+    - name: Initialize count
+      ansible.builtin.set_fact:
+        findings: 0
+    - name: Count records needing attention
+      ansible.builtin.set_fact:
+        findings: "{{ findings | int + 1 }}"
+      loop: "{{ records }}"
+      when: >-
+        (item.status.conditions | default([]) | selectattr('type','equalto','Ready') | selectattr('status','equalto','True') | list | length) == 0
+      no_log: true
+    - name: Check fixture semantics
+      ansible.builtin.assert:
+        that: findings | int == 1
+      when: mode == 'mock'
+    - name: Report aggregate rather than object contents
+      ansible.builtin.debug:
+        msg: "Mode={{ mode }}; records={{ records | length }}; flagged={{ findings }}. Empty results are inconclusive."

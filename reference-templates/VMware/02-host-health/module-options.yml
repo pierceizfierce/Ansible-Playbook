@@ -1,0 +1,29 @@
+# Comment-only YAML option reference; not a runnable playbook.
+ # The moduleâ€™s official docs define conflicts, defaults and examples.
+# ansible.builtin.assert:
+#   fail_msg:  # str; required=no ; default="not specified"; choices=[]
+#   quiet:  # bool; required=no ; default=false; choices=[]
+#   success_msg:  # str; required=no ; default="not specified"; choices=[]
+#   that:  # list; required=yes ; default="not specified"; choices=[]
+# ansible.builtin.debug:
+#   msg:  # str; required=no ; default="Hello world!"; choices=[]
+#   var:  # str; required=no ; default="not specified"; choices=[]
+#   verbosity:  # int; required=no ; default=0; choices=[]
+# ansible.builtin.fail:
+#   msg:  # str; required=no ; default="Failed as requested from task"; choices=[]
+# ansible.builtin.set_fact:
+#   cacheable:  # bool; required=no ; default=false; choices=[]
+#   key_value:  # unspecified; required=yes ; default="not specified"; choices=[]
+# community.vmware.vmware_host_facts:
+#   esxi_hostname:  # str; required=no ; default="not specified"; choices=[]
+#   hostname:  # str; required=no ; default="not specified"; choices=[]
+#   password:  # str; required=no ; default="not specified"; choices=[]
+#   port:  # int; required=no ; default=443; choices=[]
+#   properties:  # list; required=no ; default="not specified"; choices=[]
+#   proxy_host:  # str; required=no ; default="not specified"; choices=[]
+#   proxy_port:  # int; required=no ; default="not specified"; choices=[]
+#   schema:  # str; required=no ; default="summary"; choices=["summary","vsphere"]
+#   show_datacenter:  # bool; required=no ; default=false; choices=[]
+#   show_tag:  # bool; required=no ; default=false; choices=[]
+#   username:  # str; required=no ; default="not specified"; choices=[]
+#   validate_certs:  # bool; required=no ; default=true; choices=[]

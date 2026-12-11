@@ -1,0 +1,58 @@
+---
+- name: Stage reviewed SSH hardening drop-in on approved Linux host
+  hosts: all
+  gather_facts: false
+  become: false
+  serial: 1
+  any_errors_fatal: true
+  vars:
+    mode: render
+    confirm_live: false
+    approved_hosts: []
+    approved_key_login_verified: false
+    break_glass_verified: false
+    include_pattern_verified: false
+  tasks:
+    - name: Verify approval before connecting or staging configuration
+      ansible.builtin.assert:
+        that:
+          - mode in ['render','check','apply']
+          - mode == 'render' or (confirm_live is sameas true and approved_hosts is sequence and approved_hosts is not string and approved_hosts is not mapping and inventory_hostname in approved_hosts and inventory_hostname not in ['localhost','127.0.0.1'])
+          - mode == 'render' or (approved_key_login_verified is sameas true and break_glass_verified is sameas true and include_pattern_verified is sameas true)
+          - mode != 'check' or ansible_check_mode
+          - mode != 'apply' or not ansible_check_mode
+    - name: Show offline intent without touching SSH
+      ansible.builtin.debug:
+        msg: Stage only a reviewed drop-in; no reload or restart.
+      when: mode == 'render'
+    - name: Exit before any remote connection
+      ansible.builtin.meta: end_host
+      when: mode == 'render'
+    - name: Gather limited Linux facts
+      ansible.builtin.setup:
+        gather_subset: [min]
+    - name: Require Debian family
+      ansible.builtin.assert:
+        that: ansible_facts.os_family == 'Debian'
+    - name: Verify drop-in directory already exists
+      become: true
+      ansible.builtin.stat:
+        path: /etc/ssh/sshd_config.d
+      register: dropin_directory
+    - name: Require real directory
+      ansible.builtin.assert:
+        that: dropin_directory.stat.isdir | default(false) and not (dropin_directory.stat.islnk | default(false))
+    - name: Stage a new reviewed example without overwrite or activation
+      become: true
+      ansible.builtin.copy:
+        dest: /etc/ssh/sshd_config.d/90-atlas-hardening.conf.staged
+        owner: root
+        group: root
+        mode: '0600'
+        force: false
+        content: |
+          # Operator must validate combined sshd configuration before activation.
+          PermitRootLogin no
+          PasswordAuthentication no
+          PubkeyAuthentication yes
+          KbdInteractiveAuthentication no

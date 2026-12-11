@@ -1,0 +1,63 @@
+---
+- name: OSPF passive-interface configuration audit
+  hosts: all
+  gather_facts: false
+  serial: 1
+  vars:
+    mode: mock
+    confirm_live: false
+    approved_hosts: []
+    ansible_host_key_checking: true
+    ansible_host_key_auto_add: false
+    ospf_process: 100
+    expected_active_interfaces: [GigabitEthernet0/0, GigabitEthernet0/1]
+    active_pattern: '(?m)^ +no passive-interface +([^ \r\n]+) *$'
+    mock_output: |2
+      router ospf 100
+       passive-interface default
+       no passive-interface GigabitEthernet0/0
+       network 10.60.1.0 0.0.0.255 area 0
+  tasks:
+    - name: Require explicit approval and scope before SSH
+      ansible.builtin.assert:
+        that:
+          - mode in ['mock','read']
+          - mode == 'mock' or (confirm_live is sameas true and not ansible_check_mode and approved_hosts is sequence and approved_hosts is not string and approved_hosts is not mapping and inventory_hostname in approved_hosts and inventory_hostname not in ['localhost','127.0.0.1'])
+          - ospf_process is integer and ospf_process >= 1 and ospf_process <= 65535
+          - expected_active_interfaces is sequence and expected_active_interfaces is not string and expected_active_interfaces is not mapping and expected_active_interfaces | length > 0
+    - name: Query approved IOS XE device read-only
+      when: mode == 'read'
+      block:
+        - name: Send one fixed show command
+          cisco.ios.ios_command:
+            commands: ['show running-config | section ^router ospf {{ ospf_process }}$']
+          register: raw
+          no_log: true
+        - name: Capture private output
+          ansible.builtin.set_fact:
+            output_text: "{{ raw.stdout[0] }}"
+          no_log: true
+      rescue:
+        - name: Stop on query error
+          ansible.builtin.fail:
+            msg: Read failed; inspect AAA, scope, transport and device OS.
+    - name: Load mock data
+      ansible.builtin.set_fact:
+        output_text: "{{ mock_output }}"
+      when: mode == 'mock'
+    - name: Parse passive default and explicit active interfaces
+      ansible.builtin.set_fact:
+        passive_default: "{{ output_text is search('(?m)^ +passive-interface default *$') }}"
+        active: "{{ output_text | regex_findall(active_pattern) }}"
+      no_log: true
+    - name: Count config intent deviations
+      ansible.builtin.set_fact:
+        findings: "{{ (0 if passive_default else 1) + (expected_active_interfaces | difference(active) | length) + (active | difference(expected_active_interfaces) | length) }}"
+      no_log: true
+    - name: Verify mock finds missing active interface
+      ansible.builtin.assert:
+        that: findings | int == 1
+      when: mode == 'mock'
+    - name: Report sanitized findings only
+      ansible.builtin.debug:
+        msg: "Mode={{ mode }}; flagged={{ findings }}; verify actual device format and expected state."

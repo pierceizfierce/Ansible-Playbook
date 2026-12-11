@@ -1,0 +1,39 @@
+---
+- name: Approved endpoint health check
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    # RFC 5737 mock endpoint; no network probe in render mode.
+    mode: render
+    confirm_live: false
+    target_host: "192.0.2.10"
+    target_port: 443
+  tasks:
+    - name: Validate explicit scope and authorization
+      ansible.builtin.assert:
+        that:
+          - mode in ['render', 'read']
+          - mode == 'render' or (confirm_live is sameas true and not ansible_check_mode)
+          - target_host is match('^[A-Za-z0-9.-]+$')
+          - target_port | int >= 1
+          - target_port | int <= 65535
+    - name: Probe only the approved target
+      when: mode == 'read'
+      block:
+        - name: Perform bounded request
+          ansible.builtin.wait_for:
+            host: "{{ target_host }}"
+            port: "{{ target_port }}"
+            connect_timeout: 3
+            timeout: 10
+            state: started
+          changed_when: false
+          no_log: true
+      rescue:
+        - name: Return sanitized error
+          ansible.builtin.fail:
+            msg: Health check failed; verify routing, firewall, DNS, listener, and TLS as applicable.
+    - name: Report result
+      ansible.builtin.debug:
+        msg: "Mode={{ mode }}; endpoint health task completed (render does not probe)."

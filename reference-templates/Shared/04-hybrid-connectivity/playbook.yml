@@ -1,0 +1,48 @@
+---
+- name: Validate approved TCP endpoints across hybrid sites
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    mode: render
+    confirm_live: false
+    # Use explicit approved endpoint/port pairs; this is not a port scanner.
+    targets:
+      - {site: azure, host: 192.0.2.20, port: 443}
+      - {site: aws, host: 198.51.100.20, port: 443}
+      - {site: gcp, host: 203.0.113.20, port: 443}
+      - {site: onprem, host: 192.0.2.30, port: 443}
+  tasks:
+    - name: Validate mode and bounded target list
+      ansible.builtin.assert:
+        that:
+          - mode in ['render', 'read']
+          - mode == 'render' or (confirm_live is sameas true and not ansible_check_mode)
+          - targets is sequence and targets is not string and targets | length > 0 and targets | length <= 10
+    - name: Validate each target before probing
+      ansible.builtin.assert:
+        that:
+          - item.host is match('^[A-Za-z0-9.-]+$')
+          - item.port | int >= 1 and item.port | int <= 65535
+      loop: "{{ targets }}"
+      no_log: true
+    - name: Probe explicitly authorized endpoints
+      when: mode == 'read'
+      block:
+        - name: Connect to each approved TCP listener
+          ansible.builtin.wait_for:
+            host: "{{ item.host }}"
+            port: "{{ item.port }}"
+            connect_timeout: 3
+            timeout: 10
+            state: started
+          loop: "{{ targets }}"
+          no_log: true
+          changed_when: false
+      rescue:
+        - name: Report sanitized connectivity error
+          ansible.builtin.fail:
+            msg: One or more TCP probes failed; check route, next hop, NAT, security policy, DNS and listener.
+    - name: Report bounded scope
+      ansible.builtin.debug:
+        msg: "Mode={{ mode }}; endpoint count={{ targets | length }}. Render performs no probes."
